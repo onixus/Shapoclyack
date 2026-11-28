@@ -318,6 +318,9 @@ def test_the_dast_stage_cannot_reach_outside_its_stand():
     assert "OCTO_ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_MINUTES}" in body
     assert "OCTO_SESSION_IDLE_MINUTES=${IDLE_MINUTES}" in body
     assert "OCTO_JWT_EXPIRE_MINUTES=${SESSION_MINUTES}" in body
+    assert "remove_zap_work" in body, (
+        "a root-owned ZAP __pycache__ must not fail the EXIT trap after a clean scan"
+    )
     assert 'chmod a+rwx "${ZAP_WRK}"' in body
     assert body.index('chmod a+rwx "${ZAP_WRK}"') < body.index("--entrypoint zap-api-scan.py"), (
         "the scanner work directory must be writable by uid 1000 before ZAP starts"
