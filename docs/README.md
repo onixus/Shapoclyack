@@ -90,7 +90,8 @@ docs/
 │   ├── 0.47-1009-rc1.md
 │   ├── 0.48-1021.md
 │   ├── 0.49-1111-rc1.md
-│   └── 0.50-1124.md
+│   ├── 0.50-1124.md
+│   └── 0.51-1129.md
 └── adr/
 
 ```
@@ -126,7 +127,7 @@ docs/
 | [AI operator service](local-operator-service.md) | DevOps, Developers | Background worker queue for asynchronous LLM tasks | 
 | [Model Context Protocol (MCP)](mcp.md) | AI Engineers | Read-only MCP server configuration for external tools | 
 | [Vulnerability lifecycle](vulnerability-lifecycle.md) | Security Analysts | State transitions, re-testing rules, auto-closure logic | 
-| [Pulse scanner backend](pulse-backend.md) | Security Engineers | Pulse `v1.5.0` native network discovery engine, 60+ Rhai protocol probes (phases 1–9), report schema v3, RDP X.224 observations | 
+| [Pulse scanner backend](pulse-backend.md) | Security Engineers | Pulse `v1.6.0` native network discovery engine, 60+ Rhai protocol probes (phases 1–9), report schema v3, RDP X.224 observations | 
 | [Web fingerprinting](web-fingerprinting.md) | Security Analysts | HTTP header parsing, HTML pattern matching, technology stack detection | 
 | [Endpoint inventory v2](endpoint-inventory-v2.md) | Systems Admins | Lariska agent protocol v2, host telemetry collection | 
 | [Nmap migration guide](nmap-migration.md) | Systems Admins | Migrating legacy configurations to Pulse native scanner (Nmap binaries/configs rejected) | 
@@ -172,16 +173,23 @@ Documentation is part of the feature definition. A behavior change is incomplete
 
 ## Version scope
 
-This documentation index was reconciled with `main @ 26e27153` (after #676)
-on **2026-11-24**. The stable release cut from it,
-[shapoclyack-0.50-1124](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.50-1124),
+This documentation index was reconciled with `main @ 30241a78` (after #692)
+on **2026-11-29**. The stable release cut from it,
+[shapoclyack-0.51-1129](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129),
 is the latest published release; see its
-[release notes](releases/0.50-1124.md). It succeeds the candidate
-[`shapoclyack-0.49-1111-rc1`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.49-1111-rc1)
-(2026-11-11, [notes](releases/0.49-1111-rc1.md)); the previous stable release
-was [`shapoclyack-0.48-1021`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.48-1021)
-(2026-10-21, [notes](releases/0.48-1021.md)). Use the tagged documentation and
+[release notes](releases/0.51-1129.md). It succeeds
+[`shapoclyack-0.50-1124`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.50-1124)
+(2026-11-24, [notes](releases/0.50-1124.md)). Use the tagged documentation and
 [CHANGELOG.md](../CHANGELOG.md) for a release's contract.
+
+### Additions in `shapoclyack-0.51-1129` (2026-11-29)
+
+| Area | Guide and delivered scope |
+| ----- | ----- |
+| Release baseline | [Release notes](releases/0.51-1129.md): API/sensor package `0.51-1129`, signed Pulse `v1.6.0`, DB head still `0108_product_licenses` (no new migrations) |
+| Pulse `v1.6.0` | [Pulse backend](pulse-backend.md): default scans pick up `pulse.scan.v3`, distro revision and coverage verdicts; not `--dns-aaaa`, `--san-targets`, `--vhosts` or `--discover-names` |
+| Scan throughput | [ADRs 0009–0015](adr/0009-scan-throughput-okr.md): sharding, chunk overlap, Stage2 enrichment queue, speed intents, curated port union. The 10k hosts/hour figure is a model, not a measured fleet result |
+| Default install | Screenshot-worker stays out of the default k8s install until its image is published |
 
 ### Additions in `shapoclyack-0.50-1124` (2026-11-24)
 
