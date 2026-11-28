@@ -11,6 +11,7 @@ policy, and customer-side verification. It does not repeat what other pages own:
 |---|---|
 | Which release lines are supported, and how to report a vulnerability | [Security policy](../.github/SECURITY.md) |
 | What changed in a release | [CHANGELOG.md](../CHANGELOG.md) |
+| Preparing and publishing `0.51-1129` | [Release notes and checklist](releases/0.51-1129.md) |
 | Preparing and publishing `0.50-1124` | [Release notes and checklist](releases/0.50-1124.md) |
 | Preparing and publishing `0.49-1111-rc1` | [Release notes and checklist](releases/0.49-1111-rc1.md) |
 | Preparing and publishing `0.48-1021` | [Release notes and checklist](releases/0.48-1021.md) |
@@ -81,7 +82,7 @@ the build when they disagree or the version has no pin.
 | `shapoclyack-0.48-1021` | `v1.4.0` | against the pinned digest (signed release, signature verified by `pulse-pin.sh`), and the image records it |
 | `shapoclyack-0.49-1111-rc1` (candidate) | `v1.5.0` | against the pinned digest, and the image records it |
 | `shapoclyack-0.50-1124` | `v1.5.0` | against the pinned digest, and the image records it |
-| next release (unreleased) | `v1.6.0` | against the pinned digest; signature verified by `pulse-pin.sh` on tag `v1.6.0`, not yet shipped in a Shapoclyack tag. Default scans pick up `pulse.scan.v3`, distro revision and coverage verdicts only — not `--dns-aaaa`, `--san-targets`, `--vhosts` or `--discover-names` |
+| `shapoclyack-0.51-1129` | `v1.6.0` | against the pinned digest; signature verified by `pulse-pin.sh` on tag `v1.6.0`. Default scans pick up `pulse.scan.v3`, distro revision and coverage verdicts only — not `--dns-aaaa`, `--san-targets`, `--vhosts` or `--discover-names` |
 
 A support window for a release line ([SECURITY.md](../.github/SECURITY.md#supported-versions))
 covers its Pulse the same way it covers everything else in its images.

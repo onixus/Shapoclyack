@@ -4,6 +4,18 @@ All notable changes to Shapoclyack are documented in this file.
 
 ## Unreleased
 
+## [0.51-1129] — 2026-11-29
+
+Stable release cut from `main` at `30241a78` (after PR #692). It succeeds
+`shapoclyack-0.50-1124`. No new database migration: the head stays
+`0108_product_licenses`. Plain-language notes:
+[docs/releases/0.51-1129.md](docs/releases/0.51-1129.md).
+
+### Security
+
+- The scanner, API and all-in-one images upgrade `libzstd1` to the Debian
+  security release.
+
 ### Changed
 
 - Pulse is bumped from `v1.5.0` to `v1.6.0` in `scripts/install-pulse.sh`, both
@@ -20,7 +32,20 @@ All notable changes to Shapoclyack are documented in this file.
   those need `--dns-aaaa`, `--san-targets`, `--vhosts` or `--discover-names`,
   and the adapter does not pass them. `--enrich-concurrency` is forwarded only
   when `service_probe.pulse.enrich_concurrency` is above 1 (the default is 1).
+  Findings can move because of the new binary. Roll back by deploying the
+  previous Shapoclyack release, not by mixing this scanner with Pulse `v1.5.0`.
 
+- A large admitted scan can be split across shards, with Pulse chunks overlapping
+  inside a shard and a shared packet-rate budget. Stage2 enrichment runs after
+  Stage1 inventory and can scale from queue depth. Product defaults expose speed
+  intents that do not turn on cipher enumeration or plugins. The curated port
+  union used by the S5 heuristic is unchanged. ADRs 0009–0015 record the design;
+  ADR 0016 rejects an eBPF/masscan path for the throughput OKR. The 10k
+  hosts/hour figure is a model, not a measured result of an installed fleet.
+
+- A default Kubernetes install no longer pulls the screenshot-worker image.
+  The worker is still unpublished; the stage stays off until an operator
+  publishes it and sets `SCREENSHOT_WORKER_URL`.
 
 ## [0.50-1124] — 2026-11-24
 
