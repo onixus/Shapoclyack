@@ -81,7 +81,7 @@ the build when they disagree or the version has no pin.
 | `shapoclyack-0.48-1021` | `v1.4.0` | against the pinned digest (signed release, signature verified by `pulse-pin.sh`), and the image records it |
 | `shapoclyack-0.49-1111-rc1` (candidate) | `v1.5.0` | against the pinned digest, and the image records it |
 | `shapoclyack-0.50-1124` | `v1.5.0` | against the pinned digest, and the image records it |
-| next release (unreleased) | `v1.6.0` | against the pinned digest; signature verified by `pulse-pin.sh` on tag `v1.6.0`, not yet shipped in a Shapoclyack tag |
+| next release (unreleased) | `v1.6.0` | against the pinned digest; signature verified by `pulse-pin.sh` on tag `v1.6.0`, not yet shipped in a Shapoclyack tag. Default scans pick up `pulse.scan.v3`, distro revision and coverage verdicts only — not `--dns-aaaa`, `--san-targets`, `--vhosts` or `--discover-names` |
 
 A support window for a release line ([SECURITY.md](../.github/SECURITY.md#supported-versions))
 covers its Pulse the same way it covers everything else in its images.

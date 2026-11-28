@@ -116,17 +116,16 @@ RDP_OBSERVATION_CALL_SECONDS = 1.5
 _RULESET = re.compile(r"(\d{4})\.(\d{1,2})\.(\d{1,2})(?:-h(\d+))?")
 
 #: ``meta.schema`` values the parsers are known to read (APEX boundary
-#: ``pulse-engine-v3`` in apex-contract/manifest.json). The tagged Pulse
-#: v1.5.0 binary still prints ``pulse.scan.v2`` and adds scan-verdict fields
-#: on ``stats`` (``complete``, ``cancelled``, ``fatal_error``, error counters).
-#: GenDec main, still version 1.5.0, documents ``pulse.scan.v3``: those verdict
-#: fields, plus optional ``distro``/``distro_revision``, ``meta.mode``,
-#: ``meta.coverage_complete``, ``hosts[]``, ``discovery``, and TLS facts
-#: (``alpn``, ``certificate_parsed``, ``client_cert_requested``). The v2 the
-#: pinned v1.4.0 binary prints stays accepted until the pin moves. Another
-#: value is still parsed, field by field as always, but logged: a v4 should be
-#: read before it is trusted. The pinned binary prints v2, so the v3
-#: ``hosts[]`` handling in l2_discovery is exercised on synthetic reports only.
+#: ``pulse-engine-v3`` in apex-contract/manifest.json). The pinned Pulse
+#: v1.6.0 binary prints ``pulse.scan.v3``. v1.5.0 printed ``pulse.scan.v2``
+#: and added scan-verdict fields on ``stats`` (``complete``, ``cancelled``,
+#: ``fatal_error``, error counters); v3 keeps those and adds optional
+#: ``distro``/``distro_revision``, ``meta.mode``, ``meta.coverage_complete``,
+#: ``hosts[]``, ``discovery``, and TLS facts (``alpn``, ``certificate_parsed``,
+#: ``client_cert_requested``). v2 stays accepted. Another value is still
+#: parsed, field by field as always, but logged: a v4 should be read before
+#: it is trusted. The adapter does not pass ``--discover-names``, so a v3
+#: ``hosts[]`` MAC/name list is not produced by the default command line.
 REPORT_SCHEMAS = ("pulse.scan.v2", "pulse.scan.v3")
 #: ``meta.schema`` comes from the tool's output: kept short before it reaches a
 #: log line, ``raw.json`` or ``report_schemas``.
