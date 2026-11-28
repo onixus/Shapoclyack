@@ -110,11 +110,29 @@ JWT_SECRET="dast-only-jwt-signing-key-32b-min"
 ADMIN_USER="admin"
 ADMIN_PASSWORD="admin-change-me"
 
+# ZAP writes __pycache__ into the mounted work dir as uid 1000. The runner
+# cannot always unlink those files, and a failing rm in the EXIT trap would
+# turn a clean scan (ZAP exit 0) into a red build.
+remove_zap_work() {
+  rm -rf "${ZAP_WRK}" 2>/dev/null || true
+  if [ ! -e "${ZAP_WRK}" ]; then
+    return 0
+  fi
+  if docker image inspect "${ZAP_IMAGE}" >/dev/null 2>&1; then
+    docker run --rm --user 0 -v "${ZAP_WRK}:/to-remove" --entrypoint sh "${ZAP_IMAGE}" \
+      -c 'find /to-remove -mindepth 1 -delete' >/dev/null 2>&1 || true
+    rm -rf "${ZAP_WRK}" 2>/dev/null || true
+  fi
+  if [ -e "${ZAP_WRK}" ]; then
+    echo "[dast] leaving ${ZAP_WRK}: runner cannot remove files the scanner wrote" >&2
+  fi
+}
+
 cleanup() {
   local status=$?
   docker rm -f "${SCANNER}" "${API}" "${PG}" >/dev/null 2>&1 || true
   docker network rm "${NET}" >/dev/null 2>&1 || true
-  rm -rf "${ZAP_WRK}"
+  remove_zap_work
   rm -f "${REPORT_DIR}/.dast-env"
   if [ "${status}" -ne 0 ]; then
     echo "[dast] failed (exit ${status}); reports, if any, are in ${REPORT_DIR}" >&2
@@ -212,7 +230,7 @@ if [ "${healthy}" -ne 1 ]; then
   exit 1
 fi
 
-rm -rf "${ZAP_WRK}"
+remove_zap_work
 mkdir -p "${ZAP_WRK}"
 rm -f "${REPORT_DIR}/zap-report.html" "${REPORT_DIR}/zap-report.json" \
   "${REPORT_DIR}/.dast-env"
