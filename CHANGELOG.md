@@ -4,6 +4,24 @@ All notable changes to Shapoclyack are documented in this file.
 
 ## Unreleased
 
+### Changed
+
+- Pulse is bumped from `v1.5.0` to `v1.6.0` in `scripts/install-pulse.sh`, both
+  Dockerfiles, `Jenkinsfile.publish` and `.github/workflows/docker-publish.yml`.
+  `scripts/pulse-pinned.sha256` carries the `v1.6.0` digests, taken with
+  `scripts/pulse-pin.sh` after its cosign signature over `checksums.txt` verified
+  against GenDec's `release.yml` on tag `v1.6.0`. The pinned binary now prints
+  `pulse.scan.v3` (v2 reports stay accepted). On the scanner's existing command
+  line that changes findings through `distro` / `distro_revision` when Pulse
+  reports them, `stats.complete` / `meta.coverage_complete`, and a non-zero exit
+  on an incomplete run (JSON is still ingested; a chunk with no JSON is still a
+  crash). Neighbour lookup inside Pulse no longer needs `iproute2`. It does
+  **not** add scoped IPv6 sources, SAN/vhost targets or discovery MAC/names:
+  those need `--dns-aaaa`, `--san-targets`, `--vhosts` or `--discover-names`,
+  and the adapter does not pass them. `--enrich-concurrency` is forwarded only
+  when `service_probe.pulse.enrich_concurrency` is above 1 (the default is 1).
+
+
 ## [0.50-1124] — 2026-11-24
 
 Stable release cut from `main` at `26e27153` (after PR #676). It succeeds the

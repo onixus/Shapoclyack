@@ -282,7 +282,7 @@ Release** (not a vendored Rust tree). Canonical pipeline:
 
 ```dockerfile
 # stage pulse-bin downloads:
-#   pulse-v1.4.0-linux-amd64.tar.gz from onixus/GenDec releases
+#   pulse-v1.6.0-linux-amd64.tar.gz from onixus/GenDec releases
 # /out/bin/pulse + /out/share/shapoclyack/pulse-install.txt, one COPY per
 # directory; with INSTALL_PULSE=0 both are empty and nothing is copied:
 COPY --from=pulse-bin /out/bin/ /usr/local/bin/
@@ -292,7 +292,7 @@ COPY --from=pulse-bin /out/share/ /usr/local/share/
 
 | Arg / secret | Default | Meaning |
 |--------------|---------|---------|
-| `PULSE_VERSION` | `v1.4.0` | GenDec release tag |
+| `PULSE_VERSION` | `v1.6.0` | GenDec release tag |
 | `PULSE_GITHUB_REPO` | `onixus/GenDec` | release owner/repo |
 | BuildKit secret `github_token` | — | PAT for **private** GenDec releases (`GENDEC_READ_TOKEN` in CI) |
 | `INSTALL_PULSE` | `1` | set `0` to build without Pulse — and without a token for the private GenDec repo |
@@ -707,10 +707,10 @@ tls_posture:
   hostname_mismatch: true       # default true
 ```
 
-Cipher enumeration/grading is on in the shipped scanner configs because the
-pinned binary is Pulse v1.4.0. The evidence limits above still apply. A sensor
-that is still running Pulse 1.3.0 must set `enumerate_ciphers: false`: that
-binary has no `--tls-enum`. Key size and signature
+Cipher enumeration/grading is on in the shipped scanner configs; the pinned
+binary is Pulse v1.6.0 and has `--tls-enum`. The evidence limits above still
+apply. A sensor that is still running Pulse 1.3.0 must set
+`enumerate_ciphers: false`: that binary has no `--tls-enum`. Key size and signature
 algorithm on the stdlib probe path still need `cryptography` (both images).
 
 ## CVE stack without nmap-vulners (Phase 4.2)
@@ -856,10 +856,11 @@ One run does it all:
   `pulse.arp_needs_iproute2`. The scan
   continues in every case.
 
-Pulse is missing MAC and names in structured output, a packet-rate cap in
-discovery, a discovery-only mode and an interface choice
-([GenDec#35](https://github.com/onixus/GenDec/issues/35)); the workarounds above
-go away when it lands.
+Pulse v1.6.0 can put MAC and names in `hosts[]`, cap discovery by packet rate
+and run discovery-only (`--discover-names`, `--discover-rate`, `--discover-only`,
+[GenDec#35](https://github.com/onixus/GenDec/issues/35)). The adapter does not
+pass those flags and still cannot choose an interface, so the banner and
+`/proc/net/arp` workarounds above stay in force.
 
 **`pulse.scan.v3` reports** (GenDec#33/#35, APEX event
 `apex.pulse.scan_report.v3`) are already read when a newer binary prints
@@ -869,22 +870,25 @@ the sensor's own address, which the ARP sweep never reported either); its
 `llmnr`) and `netbios.name` pass the same shape checks as the banner names and
 add evidence rows (`pulse:netbios-ns`, `pulse:mdns`, `pulse:llmnr`). The
 banner rows are still parsed, so a v2 report gives exactly the result it gave
-before. The command line has not changed yet: `--discover-only`,
-`--discover-names`, `--discover-rate` and `-e` replace the workarounds only
-once the pinned Pulse release has them. **Not yet seen from a real binary:**
-the pinned release prints `pulse.scan.v2`, so the `hosts[]` handling is
-verified on synthetic reports only. `hosts[]` is untrusted input: a MAC must be
+before. The pinned Pulse v1.6.0 release has `--discover-only`, `--discover-names`,
+`--discover-rate` and `-e`, but the adapter still does not pass them, so the
+banner and `/proc/net/arp` workarounds above stay in force. `hosts[]` from a
+v3 report is read when Pulse emits it (a connect scan can); names in that
+list still need `--discover-names`, which this command line does not send.
+`hosts[]` is untrusted input: a MAC must be
 a unicast station address (not zero, broadcast or multicast, as for
 `/proc/net/arp`), an mDNS name must be `*.local` without `_` labels, an LLMNR
 name a single label, and at most 8192 entries, 16 `hostnames[]` per host and
 8 names per source are read. Measurements: [ADR 0002](adr/0002-replacing-nmap-functions.md).
 
-The tagged Pulse v1.5.0 binary still prints `pulse.scan.v2`. It adds
-`stats.complete`, `stats.cancelled`, `stats.fatal_error` and the error
-counters. GenDec main (Cargo version still 1.5.0, after that tag) is the
-document that calls this `pulse.scan.v3` and also adds `meta.coverage_complete`,
+The tagged Pulse v1.6.0 binary prints `pulse.scan.v3`. v1.5.0 printed
+`pulse.scan.v2` and already added `stats.complete`, `stats.cancelled`,
+`stats.fatal_error` and the error counters; v1.6.0 keeps those and adds
+`meta.coverage_complete`, `distro` / `distro_revision`, `hosts[]`, and
 `tls[].certificate_parsed`, `tls[].client_cert_requested` and `tls[].alpn`
-(`offered` / `negotiated`). Merged `pulse/raw.json` keeps the verdicts:
+(`offered` / `negotiated`). An incomplete run exits non-zero and still
+returns JSON; the adapter ingests that JSON and treats a non-zero exit with
+no payload as a crash. Merged `pulse/raw.json` keeps the verdicts:
 counters sum, `complete` and `l4_complete` are true only when every chunk that
 reported the key said so, `cancelled` is true if any chunk was, and the first
 `fatal_error` is kept. A chunk with `complete: false` is logged. It is not
