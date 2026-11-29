@@ -54,6 +54,9 @@ def test_publish_consumes_validated_tags_and_strict_enrichment():
     plan = WORKFLOW["jobs"]["plan"]["steps"][0]["run"]
     assert '"name": "screenshot-worker"' in plan
     assert '"latest": False' in plan
+    # An omitted latest becomes "" in fromJson, and "" != false is false, so
+    # a stable release would not move :latest. The three release images say so.
+    assert plan.count('"latest": True') == 3
     build = next(step for step in STEPS if step.get("id") == "build")
     assert "ENRICHMENT_STRICT=1" in build["with"]["build-args"].splitlines()
     assert STEPS.index(GATE) < STEPS.index(build)
