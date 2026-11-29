@@ -30,6 +30,10 @@ SCREENSHOT_WORKER_IMAGE = "ghcr.io/onixus/shapoclyack-screenshot-worker:shapocly
 MODULES = ("bdu", "screenshots")
 SCREENSHOT_URL = "http://screenshot-worker:8077"
 CONFIG_BIND = "./config/default.yaml:/app/scanner/config/default.yaml:ro"
+# The API image runs as uid 1000 (Dockerfile.api: USER octo). A root-owned
+# 0600 file on this bind is unreadable inside the container.
+API_UID = 1000
+API_GID = 1000
 
 
 def origin(value: str) -> str:
@@ -203,6 +207,9 @@ def manifest(
         # Same synchronous result path as the default Kubernetes installation.
         "OCTO_NATS_URL": "", "OCTO_CLICKHOUSE_URL": "",
     }
+    # The named config volume is not mounted: an empty volume would hide the
+    # image config. Host edits of the scanner config are the screenshots bind
+    # only, and only while that module is on.
     volumes = ["output:/app/scanner/output", "state:/app/scanner/state",
                "inputs:/app/scanner/inputs"]
     vol_names = ["postgres", "output", "state", "inputs"]
@@ -461,6 +468,10 @@ def rewrite_modules(
         if CONFIG_BIND not in volumes:
             volumes.append(CONFIG_BIND)
         print("screenshots enabled; token is in compose.json and is not printed")
+        # Re-enable must turn the stage back on. start copies the file once and
+        # will not overwrite it, so a previous disable would otherwise stick.
+        if (directory / "config" / "default.yaml").is_file():
+            enable_screenshot_stage(directory)
     if "screenshots" in disable:
         clear_screenshots(config)
         api["volumes"] = [item for item in api["volumes"] if item != CONFIG_BIND]
@@ -468,13 +479,43 @@ def rewrite_modules(
     save_compose(directory, config)
 
 
+def _own_scanner_config(path: Path) -> None:
+    """Let the API user read the bind. The directory must be traversable."""
+    try:
+        os.chown(path.parent, API_UID, API_GID)
+        os.chown(path, API_UID, API_GID)
+    except PermissionError:
+        owned = path.parent.stat().st_uid == API_UID and path.stat().st_uid == API_UID
+        if not owned:
+            raise ValueError(
+                f"{path} must be readable by uid {API_UID}; rerun the installer as root"
+            ) from None
+    os.chmod(path.parent, 0o755)
+    os.chmod(path, 0o644)
+
+
+def enable_screenshot_stage(directory: Path) -> None:
+    target = directory / "config" / "default.yaml"
+    if not target.is_file():
+        return
+    target.write_text(
+        patch_screenshot_flag(target.read_text(encoding="utf-8"), True),
+        encoding="utf-8",
+    )
+    _own_scanner_config(target)
+
+
 def ensure_screenshot_config(directory: Path, image: str) -> None:
-    """Copy the image scanner config and turn the stage on. Never overwrite."""
+    """Copy the image scanner config once, then turn the stage on.
+
+    A later start must not overwrite operator edits, but it must still flip
+    ``screenshots.enabled`` back to true after ``disable``.
+    """
     target = directory / "config" / "default.yaml"
     if target.is_file():
+        enable_screenshot_stage(directory)
         return
-    target.parent.mkdir(mode=0o700, exist_ok=True)
-    os.chmod(target.parent, 0o700)
+    target.parent.mkdir(mode=0o755, exist_ok=True)
     created = subprocess.run(
         ["docker", "create", "--pull", "never", image],
         check=True, capture_output=True, text=True,
@@ -491,7 +532,7 @@ def ensure_screenshot_config(directory: Path, image: str) -> None:
         subprocess.run(["docker", "rm", container], check=False, stdout=subprocess.DEVNULL)
     patched = patch_screenshot_flag(target.read_text(encoding="utf-8"), True)
     target.write_text(patched, encoding="utf-8")
-    os.chmod(target, 0o600)
+    _own_scanner_config(target)
     print(f"Scanner config with screenshots enabled: {target}")
 
 
@@ -503,7 +544,7 @@ def disable_screenshot_stage(directory: Path) -> None:
         patch_screenshot_flag(target.read_text(encoding="utf-8"), False),
         encoding="utf-8",
     )
-    os.chmod(target, 0o600)
+    _own_scanner_config(target)
 
 
 def start(directory: Path, timeout: int) -> None:

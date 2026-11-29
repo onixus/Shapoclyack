@@ -134,6 +134,34 @@ def test_enable_and_disable_modules_rewrite_compose(tmp_path):
     assert installer.CONFIG_BIND not in off["services"]["api"]["volumes"]
 
 
+def test_reenabling_screenshots_turns_the_copied_stage_back_on(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer, "_own_scanner_config", lambda path: None)
+    install = tmp_path / "install"
+    installer.prepare(install, argparse.Namespace(
+        image=installer.DEFAULT_IMAGE,
+        url="https://scan.example.com",
+        port=8080,
+    ))
+    target = install / "config" / "default.yaml"
+    target.parent.mkdir()
+    target.write_text("fingerprint:\n  enabled: false\nscreenshots:\n  enabled: true\n  note: kept\n")
+    installer.rewrite_modules(
+        install, enable=frozenset(), disable=frozenset({"screenshots"}), bdu_host=None,
+    )
+    installer.disable_screenshot_stage(install)
+    assert "screenshots:\n  enabled: false\n" in target.read_text()
+    installer.rewrite_modules(
+        install, enable=frozenset({"screenshots"}), disable=frozenset(), bdu_host=None,
+    )
+    text = target.read_text()
+    assert "screenshots:\n  enabled: true\n" in text
+    assert "fingerprint:\n  enabled: false\n" in text
+    assert "note: kept" in text
+    # A later start must not leave the stage off just because the file exists.
+    installer.ensure_screenshot_config(install, "unused-image")
+    assert "screenshots:\n  enabled: true\n" in target.read_text()
+
+
 def test_screenshot_flag_patch_touches_only_that_section():
     text = "fingerprint:\n  enabled: false\nscreenshots:\n  enabled: false\n  concurrency: 4\nnuclei:\n  enabled: true\n"
     enabled = installer.patch_screenshot_flag(text, True)

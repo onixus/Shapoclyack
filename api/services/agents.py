@@ -1554,8 +1554,7 @@ DEPLOYMENT_KEY_PLACEHOLDER = "<PROVISIONING_KEY>"
 # these snippets end up in containers that restart for good. The release
 # re-pins it along with them, and with the AGENT_IMAGE default in
 # scripts/install-agent.sh; tests/test_agent_install_pins.py keeps the two
-# equal. Until that pin lands, an API from a new tag hands out the sensor of
-# the release before it.
+# equal. An API from this tag hands out this sensor, not the release before it.
 SENSOR_IMAGE = "ghcr.io/onixus/shapoclyack-scanner:shapoclyack-0.51-1129@sha256:598137993de4eba49f46e7185f637ee99705842d371940c0b3c0e87349e109f1"
 # The Kubernetes snippet's namespace, the example's, which it labels to admit
 # NET_RAW/NET_ADMIN; and the Secret its Deployment reads the key from.
