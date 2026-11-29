@@ -330,6 +330,43 @@ def _missing_source_reason(missing: set[str]) -> str:
     )
 
 
+def _recommendation(control: catalog.Control, failing: list[_Evidence]) -> str:
+    """What removes the observation that failed this control, in Russian.
+
+    Built from the signals that actually fired on the failing evidence — not
+    the control's whole vocabulary — in ``SIGNALS`` order, at most three
+    paragraphs with a count of the rest. It says which observation to remove
+    (close the finding, drop the exposure, fill in the owner); it never says
+    «приведите систему в соответствие приказу», because the platform does not
+    certify compliance with any document. A passed or not-assessed control
+    returns the empty string: the empty field *is* «не требуется».
+    """
+
+    if not failing:
+        # No failing evidence, no recommendation — a custom override included:
+        # at passed there is nothing to remediate.
+        return ""
+    if control.recommendation:
+        return control.recommendation
+    # Only the signals this control is written about: a finding raises every
+    # signal it matches (telnet on port 23 raises both insecure_protocol and
+    # exposed_admin_service), but a control gets the text of the signal that
+    # failed *it*, not of a bystander on the same evidence.
+    fired = {signal for item in failing for signal in item.signals}
+    fired &= set(control.all_signals)
+    texts = [
+        catalog.SIGNAL_RECOMMENDATIONS[name]
+        for name in sig.SIGNALS
+        if name in fired and name in catalog.SIGNAL_RECOMMENDATIONS
+    ]
+    if not texts:
+        return ""
+    shown, extra = texts[:3], len(texts) - 3
+    if extra > 0:
+        shown.append(f"И ещё {extra} наблюдение(я) — см. доказательства пункта.")
+    return "\n\n".join(shown)
+
+
 def _assess_control(control: catalog.Control, collected: dict[str, Any]) -> dict[str, Any]:
     if not set(control.requires) <= collected["available_sources"]:
         return {
@@ -344,6 +381,10 @@ def _assess_control(control: catalog.Control, collected: dict[str, Any]) -> dict
             "failing_count": 0,
             "accepted_count": 0,
             "evidence": [],
+            # No recommendation here on purpose: a missing source is a reason,
+            # and it already travels in not_assessed_reason. «Заведите активы»
+            # would be a task, not a remediation.
+            "recommendation": "",
             "not_assessed_reason": _missing_source_reason(
                 set(control.requires) - collected["available_sources"]
             ),
@@ -374,6 +415,7 @@ def _assess_control(control: catalog.Control, collected: dict[str, Any]) -> dict
         "failing_count": len(failing),
         "accepted_count": accepted,
         "evidence": [item.as_dict() for item in failing[:_EVIDENCE_SAMPLE]],
+        "recommendation": _recommendation(control, failing),
         "not_assessed_reason": None,
     }
 

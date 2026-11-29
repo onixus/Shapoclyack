@@ -81,11 +81,11 @@ process is what covers it, and hiding the acceptance would be worse than either.
 | PCI DSS 4.0 | 1.2.1, 2.2.4, 2.2.7, 4.2.1, 6.3.3, 6.4.1, 8.3.1, 11.3.1, 11.3.2, 12.5.1 | Cardholder-data scoping, segmentation testing, policy and personnel requirements |
 | CIS Controls v8 | 1.1, 2.1, 3.10, 4.1, 4.6, 5.2, 7.1, 7.3, 7.7, 12.2, 13.1 | Data recovery, awareness, incident response, penetration testing |
 | ISO/IEC 27001:2022 | A.5.9, A.5.10, A.8.5, A.8.8, A.8.9, A.8.19, A.8.20, A.8.21, A.8.23, A.8.24 | Organizational, people and physical controls (A.5 beyond inventory, A.6, A.7) |
-| ФСТЭК № 117 (ГИС), 2025 + МД 12.04.2026 | КК, КУ, КУ-сроки, КО, ОД, ПК, ИАФ.3, МСЭ.3, МСЭ.4, ЗКС.1, ЗКУ.2 | Protection classes, threat modelling, documentation, ГосСОПКА, physical protection, organisational measures |
-| ФСТЭК № 21 (ИСПДн), 2013 | ИАФ.4, УПД.3, УПД.13, ОПС.3, АНЗ.1–АНЗ.5, ЗИС.3, ЗИС.17 | Protection level (УЗ-1…УЗ-4), base-set selection, the operator's 152-ФЗ duties (consent, localisation, Roskomnadzor), organisational measures |
-| ФСТЭК № 239 (КИИ), 2017 | АУД.1, АУД.2, ОПО.4, УКФ.3, ИАФ.4, ИАФ.7, УПД.13, ЗИС.2, ЗИС.8, ЗИС.19 | Significance category, base set by category, ГосСОПКА, incident response, organisational measures |
-| 187-ФЗ (КИИ), 2017 | КИИ.ИНВ, КИИ.УЯЗ, КИИ.СРОКИ, КИИ.ОПО, КИИ.УКФ, КИИ.КОНФ, КИИ.ИАФ, КИИ.СЕТЬ, КИИ.КАНАЛЫ, КИИ.УДАЛ | Significance categorisation (127-ПП), threat model, ГосСОПКА, organisational measures. `КИИ.*` are this catalogue's labels, not measure codes from orders 235 or 239 |
-| ГОСТ Р 57580.1-2017 | ИУ.1, СМЭ.3, ЗВС.1, ЦЗИ.2, ЦЗИ.4–ЦЗИ.9 | Protection level (1–3), security contours, organisational (О/Н) measures, conformity assessment under ГОСТ Р 57580.2 |
+| ФСТЭК № 117 (ГИС), 2025 + МД 12.04.2026 | КК, КК-протоколы, КУ, КУ-эксплуатация, КУ-сроки, КО, ОД, ПК, ИАФ.3, МСЭ.3, МСЭ.4, ЗКС.1, ЗКС.1-протокол, ЗКУ.2 | Protection classes, threat modelling, documentation, ГосСОПКА, physical protection, organisational measures |
+| ФСТЭК № 21 (ИСПДн), 2013 | ИАФ.4, УПД.3, УПД.13, ОПС.3, АНЗ.1, АНЗ.1-эксплуатация, АНЗ.2–АНЗ.5, ЗИС.3, ЗИС.3-протокол, ЗИС.17 | Protection level (УЗ-1…УЗ-4), base-set selection, the operator's 152-ФЗ duties (consent, localisation, Roskomnadzor), organisational measures |
+| ФСТЭК № 239 (КИИ), 2017 | АУД.1, АУД.1-классификация, АУД.2, АУД.2-эксплуатация, ОПО.4, УКФ.3, ИАФ.4, ИАФ.7, УПД.13, ЗИС.2, ЗИС.8, ЗИС.19, ЗИС.19-протокол | Significance category, base set by category, ГосСОПКА, incident response, organisational measures |
+| 187-ФЗ (КИИ), 2017 | КИИ.ИНВ, КИИ.ИНВ-владелец, КИИ.ИНВ-классификация, КИИ.УЯЗ, КИИ.УЯЗ-эксплуатация, КИИ.СРОКИ, КИИ.ОПО, КИИ.УКФ, КИИ.КОНФ, КИИ.КОНФ-раскрытие, КИИ.ИАФ, КИИ.ИАФ-передача, КИИ.СЕТЬ, КИИ.КАНАЛЫ, КИИ.КАНАЛЫ-протокол, КИИ.УДАЛ | Significance categorisation (127-ПП), threat model, ГосСОПКА, organisational measures. `КИИ.*` are this catalogue's labels, not measure codes from orders 235 or 239 |
+| ГОСТ Р 57580.1-2017 | ИУ.1, ИУ.1-владелец, ИУ.1-классификация, СМЭ.3, ЗВС.1, ЗВС.1-протокол, ЦЗИ.2, ЦЗИ.4, ЦЗИ.4-эксплуатация, ЦЗИ.5, ЦЗИ.6, ЦЗИ.6-эксплуатация, ЦЗИ.7, ЦЗИ.7-раскрытие, ЦЗИ.8, ЦЗИ.9 | Protection level (1–3), security contours, organisational (О/Н) measures, conformity assessment under ГОСТ Р 57580.2 |
 
 ### The Russian catalogues
 
@@ -129,9 +129,26 @@ fail on either clock. 187-ФЗ splits the clocks the same way as order 117:
 КИИ.СРОКИ is the regulator's window, КИИ.ОПО is the tenant's deadline, and
 КИИ.УКФ (УКФ.3) is endpoint software, assessed only from an endpoint inventory.
 The "known vulnerabilities" half reads the same in all
-four (117 КУ, 21 АНЗ.1, 239 АУД.2, ГОСТ ЦЗИ.6): open critical and high CVEs
-and anything on CISA KEV, so an auditor opening the four pages in a row gets
+four (117 КУ, 21 АНЗ.1, 239 АУД.2, ГОСТ ЦЗИ.6): open critical and high CVEs,
+with the known-exploited half split into its own control next to each
+(`КУ-эксплуатация`, `АНЗ.1-эксплуатация`, `АУД.2-эксплуатация`,
+`ЦЗИ.6-эксплуатация`), so an auditor opening the four pages in a row gets
 one answer to "do you remediate", not four.
+
+Each of the five Russian catalogues follows the same granularity rule as the
+PCI one: one control is one observable statement. A measure that watched two
+different observations through an any-of — configuration *or* a cleartext
+protocol, an open CVE *or* a known-exploited one — is split in two, the parent
+keeping its id and the tail taking the second signal, so an open CVE never
+paints the known-exploitation control red and vice versa. A failed control
+carries a Russian **recommendation** built from the signals that actually
+failed it (close the finding, drop the exposure, fill in the owner); it is
+empty at `passed` and `not_assessed`, and it never says «приведите систему в
+соответствие приказу» — the platform does not certify compliance with any
+document, and the recommendation is not an attestation. The console and the
+report show the Russian statuses «Соответствует» / «Не соответствует» /
+«Не оценено» for these five catalogues; PCI, CIS and ISO keep Pass / Fail /
+No source data.
 
 Accepted risk (a live `exception_until`) is treated on the regulator's clock
 exactly as on the tenant's: reported per control as `accepted_count`, not a

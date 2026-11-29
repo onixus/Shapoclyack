@@ -23,7 +23,10 @@ def example():
 def csv_document(document):
     out = io.StringIO(newline="")
     metadata = ("framework_id", "name", "version", "scope_note")
-    fields = [*metadata, "control_id", "title", "signals", "combinations", "requires", "severity_floor", "rationale"]
+    fields = [
+        *metadata, "control_id", "title", "signals", "combinations", "requires",
+        "severity_floor", "rationale", "recommendation",
+    ]
     writer = csv.DictWriter(out, fields)
     writer.writeheader()
     for control in document["controls"]:
@@ -44,6 +47,29 @@ def test_json_csv_bom_and_digest_roundtrip():
     assert d.digest(d.parse(json.dumps(raw, indent=3), "json")) == d.digest(normalized)
     assert normalized["controls"][0]["requires"] == ["findings"]
     assert "requires" not in raw["controls"][0]
+
+
+def test_recommendation_is_optional_and_bounded():
+    # An import without the field is valid, exactly as before: the per-signal
+    # map supplies the text at assessment time.
+    raw = example()
+    normalized = d.normalize(raw)
+    assert normalized["controls"][0]["recommendation"] == ""
+    # An explicit empty string is the same "no override".
+    raw["controls"][0]["recommendation"] = ""
+    assert d.normalize(raw)["controls"][0]["recommendation"] == ""
+    # A non-empty override survives normalisation and the CSV roundtrip.
+    raw["controls"][0]["recommendation"] = "Закройте открытую находку с CVE."
+    assert d.normalize(raw)["controls"][0]["recommendation"] == "Закройте открытую находку с CVE."
+    assert d.parse(csv_document(raw), "csv") == d.normalize(raw)
+    # Bounded at 2000 characters; any other unknown field is still rejected.
+    raw["controls"][0]["recommendation"] = "x" * 2001
+    with pytest.raises(d.DefinitionError):
+        d.normalize(raw)
+    raw = example()
+    raw["controls"][0]["surprise"] = "nope"
+    with pytest.raises(d.DefinitionError):
+        d.normalize(raw)
 
 
 @pytest.mark.parametrize("patch", [
@@ -171,3 +197,37 @@ def test_report_validation_resolves_framework_in_tenant_scope(monkeypatch):
         "framework_id": "custom-acme-v1",
         "tenant_id": "tenant-a",
     }
+
+
+def test_recommendation_is_built_only_from_the_controls_own_failing_signals():
+    # No database: _recommendation is a pure function of the control and the
+    # failing evidence.
+    from api.services.compliance import frameworks as catalog
+    from api.services.compliance import service
+    from api.services.compliance import signals as sig
+
+    class _Item:
+        def __init__(self, signals):
+            self.signals = signals
+
+    protocol_only = catalog.Control(
+        control_id="ЗКС.1-протокол",
+        title="Открытые протоколы",
+        signals=(sig.INSECURE_PROTOCOL,),
+    )
+    # A custom override never leaves the control at passed: empty failing
+    # evidence means an empty recommendation.
+    custom = catalog.Control(
+        control_id="X.1",
+        title="Custom",
+        signals=(sig.UNPATCHED_CVE,),
+        recommendation="свой текст",
+    )
+    assert service._recommendation(custom, []) == ""
+    # At failed the override wins over the map.
+    assert service._recommendation(custom, [_Item({sig.UNPATCHED_CVE})]) == "свой текст"
+    # A bystander signal on the same evidence (telnet raises both
+    # insecure_protocol and exposed_admin_service) is not this control's text.
+    assert service._recommendation(
+        protocol_only, [_Item({sig.INSECURE_PROTOCOL, sig.EXPOSED_ADMIN_SERVICE})]
+    ) == catalog.SIGNAL_RECOMMENDATIONS[sig.INSECURE_PROTOCOL]

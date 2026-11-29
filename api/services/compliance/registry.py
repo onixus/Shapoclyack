@@ -45,6 +45,8 @@ def _runtime(document: dict[str, Any]) -> frameworks.Framework:
             combinations=tuple(tuple(group) for group in row["combinations"]),
             requires=tuple(row["requires"]), severity_floor=row["severity_floor"],
             rationale=row["rationale"],
+            # Optional override: only read when the import carried the key.
+            recommendation=row.get("recommendation", ""),
         ) for row in body["controls"]),
     )
 

@@ -3914,6 +3914,10 @@ export type ComplianceControlStatus = {
   failing_count: number;
   accepted_count: number;
   evidence: ComplianceEvidenceItem[];
+  /** Remediation for the observation that failed the control (Russian for the
+   * Russian catalogues). Non-empty only when status is "failed"; the empty
+   * string at passed / not_assessed is «не требуется». */
+  recommendation?: string;
   not_assessed_reason: string | null;
   framework_id?: string | null;
 };

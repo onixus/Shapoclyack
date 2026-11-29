@@ -152,4 +152,50 @@ describe("CompliancePage", () => {
     expect(await screen.findByText("0/0")).toBeInTheDocument();
     expect(screen.queryByText("100%")).not.toBeInTheDocument();
   });
+
+  it("shows Russian statuses and the recommendation for a Russian catalogue", async () => {
+    vi.spyOn(apiModule, "fetchComplianceFrameworks").mockResolvedValue([
+      {
+        framework_id: "fstec-117",
+        name: "ФСТЭК № 117 (ГИС)",
+        version: "2025",
+        scope_note: "Каталог наблюдаемых мер.",
+        control_count: 1,
+      },
+    ]);
+    vi.spyOn(apiModule, "fetchCompliancePosture").mockResolvedValue(
+      posture({
+        framework_id: "fstec-117",
+        name: "ФСТЭК № 117 (ГИС)",
+        version: "2025",
+        scope_note: "Каталог наблюдаемых мер.",
+        controls: [
+          {
+            control_id: "КУ",
+            citation: "п. 3.3 № 117",
+            title: "Управление уязвимостями (п. 3.3)",
+            status: "failed",
+            rationale: "Открытые критичные и высокие CVE.",
+            signals: ["unpatched_cve"],
+            combinations: [],
+            severity_floor: "high",
+            failing_count: 2,
+            accepted_count: 1,
+            evidence: [],
+            recommendation: "Закройте открытую находку с идентификатором CVE.",
+            not_assessed_reason: null,
+          },
+        ],
+      }),
+    );
+    renderPage();
+
+    expect(await screen.findByText("Не соответствует")).toBeInTheDocument();
+    expect(screen.getByText(/Закройте открытую находку с идентификатором CVE\./)).toBeInTheDocument();
+    expect(screen.getByText("не соответствует: 2")).toBeInTheDocument();
+    expect(screen.getByText("принятый риск: 1")).toBeInTheDocument();
+    expect(
+      screen.getByText(/не утверждение о соответствии ФСТЭК № 117 \(ГИС\) 2025\./),
+    ).toBeInTheDocument();
+  });
 });

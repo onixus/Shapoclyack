@@ -1060,6 +1060,13 @@ counts, and expands to the evidence behind it. The row title is the regulator
 point (`citation`: `п. 3.3 № 117`, `№ 239 АУД.2`), not the catalogue label.
 `КК`/`КУ`/`КУ-сроки`/`КО`/`ОД`/`ПК` and every `КИИ.*` id stay internal; a
 control with an empty source is **No source data**, not a regulator verdict.
+The five Russian catalogues show Russian verdicts instead — **Соответствует** /
+**Не соответствует** / **Не оценено**, with «не соответствует: N» and
+«принятый риск: N» on the row — and a failed row shows the **Рекомендация**
+text under the rationale (the API's `recommendation` field, built from the
+signals that failed the control; empty at passed and not assessed). The score
+caption for them is «Доля оценённых пунктов, которые прошли», never a
+percentage of conformity with the document.
 
 Three things on the page are deliberate rather than decorative, and should stay
 that way if it is restyled:
