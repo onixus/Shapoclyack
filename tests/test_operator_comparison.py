@@ -53,10 +53,28 @@ def test_published_comparison_is_bounded_and_never_claims_remediation(env, langu
     assert data["quality_status"] == "quality_unverified"
     assert data["language"] == language
     assert data["counts"]["vulns_removed"] == 1
+    # vulns_removed > 0 never becomes remediation and never verifies coverage.
+    assert data["status"] == "incomplete"
+    assert data["coverage_status"] == "unverified"
     assert len(data["citations"]) == 2
     assert len(data["diff_source"]["source_hash"]) == 64
     for private in ("/secret/", "/private/", "beacon.invalid", "password", "invented", "model instruction"):
         assert private not in response.text
+
+
+@pytest.mark.parametrize("marker", [{"coverage": "complete"},
+    {"detector_coverage_match": True},
+    {"coverage": "complete", "detector_coverage_match": True}])
+def test_caller_supplied_coverage_markers_never_verify_published_diff(env, marker):
+    # Scanner diff.json has no coverage field. A marker in the artifact is not
+    # published detector-coverage evidence and must not become verified.
+    diff = env[5]
+    diff.update(marker)
+    env[3].put_bytes(keys.run_artifact(env[4], "diff.json"), json.dumps(diff).encode())
+    response = _compare(env)
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "incomplete"
+    assert response.json()["coverage_status"] == "unverified"
 
 
 def test_missing_diff_is_unsupported_instead_of_synthesized_cve_difference(env):
@@ -65,6 +83,7 @@ def test_missing_diff_is_unsupported_instead_of_synthesized_cve_difference(env):
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "unsupported"
     assert response.json()["counts"] == {}
+    assert response.json()["coverage_status"] == "unverified"
     assert response.json()["diff_source"] is None
 
 
@@ -83,6 +102,7 @@ def test_invalid_or_different_baseline_never_becomes_an_accepted_diff(env, bad):
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "unsupported"
     assert response.json()["counts"] == {}
+    assert response.json()["coverage_status"] == "unverified"
 
 
 @pytest.mark.parametrize("status", ["failed", "cancelled", "running"])

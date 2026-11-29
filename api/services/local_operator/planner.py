@@ -22,6 +22,9 @@ ToolName = Literal["summarize_run", "analyze_run", "compare_runs", "find_remedia
                    "prepare_scan", "cancel_scan", "verify_finding", "abstain"]
 PROMPT_VERSION = "operator-intent-v2"
 TOOL_VERSION = "typed-intent-gateway-v1"
+# Durable execution bound: one intent task performs at most one inference step
+# and selects at most one tool. There is no second step and no agent loop.
+MAX_STEPS = 8
 
 
 class PlannerContext(BaseModel):
@@ -55,6 +58,8 @@ class PlanRequest(BaseModel):
 
 
 class Choice(BaseModel):
+    # Exactly one tool per task: a payload naming a second tool (extra key or a
+    # list value) fails closed validation instead of starting another step.
     model_config = ConfigDict(extra="forbid", strict=True)
     tool: ToolName
 
@@ -386,6 +391,8 @@ async def execute(settings, task):
     result = validate_output(output.content, request)
     if await run_in_threadpool(_authorize_sources, settings, task, request) != refs:
         raise gateway.GatewayError("operator_source_changed")
+    output_hash = hashlib.sha256(output.content.encode()).hexdigest()
+    decision_id = hashlib.sha256(f"{result['tool']}{output_hash}".encode()).hexdigest()[:16]
     return {"schema_version": "1", "plan": result, "quality_status": "quality_unverified",
-            "audit": {**attempt, "output_hash": hashlib.sha256(output.content.encode()).hexdigest(),
-                      "inference_performed": True}}
+            "audit": {**attempt, "output_hash": output_hash, "inference_performed": True,
+                      "plan_id": task["task_id"], "decision_id": decision_id}}
