@@ -43,37 +43,54 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The dispatch API rejects a job-level `if` that names `matrix`, so the
+  # selection happens here and the build job only receives the chosen rows.
+  # An empty input builds scanner, api and aio. screenshot-worker is opt-in
+  # and is never tagged :latest. Names are matched whole, not as substrings.
+  plan:
+    name: Select images
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.select.outputs.include }}
+    steps:
+      - name: Choose the matrix
+        id: select
+        env:
+          ASKED: ${{ github.event.inputs.images }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          asked = [part.strip() for part in os.environ.get("ASKED", "").split(",") if part.strip()]
+          # Container packages are Shapoclyack-scoped. The images ship without
+          # Nmap (NPSL licence, issue #97). screenshot-worker is not part of a
+          # normal release; latest stays false, same contract as Jenkinsfile.publish.
+          catalog = [
+              {"name": "scanner", "dockerfile": "Dockerfile", "image": "ghcr.io/onixus/shapoclyack-scanner"},
+              {"name": "api", "dockerfile": "Dockerfile.api", "image": "ghcr.io/onixus/shapoclyack-api"},
+              {"name": "aio", "dockerfile": "Dockerfile.allinone", "image": "ghcr.io/onixus/shapoclyack-aio"},
+              {"name": "screenshot-worker", "dockerfile": "Dockerfile.screenshot-worker", "image": "ghcr.io/onixus/shapoclyack-screenshot-worker", "latest": False},
+          ]
+          known = {row["name"] for row in catalog}
+          unknown = [name for name in asked if name not in known]
+          if unknown:
+              raise SystemExit(f"unknown image(s): {', '.join(unknown)}")
+          if asked:
+              selected = [row for row in catalog if row["name"] in asked]
+          else:
+              selected = [row for row in catalog if row["name"] != "screenshot-worker"]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write("include=" + json.dumps(selected, separators=(",", ":")) + "\n")
+          PY
+
   build-and-push:
     name: Build & push ${{ matrix.name }}
-    # Empty input builds scanner, api and aio. screenshot-worker is opt-in
-    # (`images: screenshot-worker`) and is never tagged :latest. Names do not
-    # substring each other, so contains() is enough for a comma-separated list.
-    if: >-
-      (matrix.name != 'screenshot-worker' && (github.event.inputs.images == '' || contains(github.event.inputs.images, matrix.name))) ||
-      (matrix.name == 'screenshot-worker' && contains(github.event.inputs.images, 'screenshot-worker'))
+    needs: plan
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Container packages are Shapoclyack-scoped (the legacy octo-man GHCR package is gone).
-          # The images ship without Nmap (NPSL licence, issue #97) and the product no longer
-          # runs it at all (docs/nmap-migration.md).
-          - name: scanner
-            dockerfile: Dockerfile
-            image: ghcr.io/onixus/shapoclyack-scanner
-          - name: api
-            dockerfile: Dockerfile.api
-            image: ghcr.io/onixus/shapoclyack-api
-          - name: aio
-            dockerfile: Dockerfile.allinone
-            image: ghcr.io/onixus/shapoclyack-aio
-          # Not part of a normal release. workflow_dispatch with this name
-          # only; never :latest, same contract as Jenkinsfile.publish.
-          - name: screenshot-worker
-            dockerfile: Dockerfile.screenshot-worker
-            image: ghcr.io/onixus/shapoclyack-screenshot-worker
-            latest: false
+        include: ${{ fromJson(needs.plan.outputs.include) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 

@@ -65,8 +65,8 @@ def _jenkins_tag_regex() -> re.Pattern[str]:
 
 def _published_repositories() -> set[str]:
     from_jenkins = set(re.findall(r"image: '([^']+)'", JENKINS_PUBLISH))
-    job = WORKFLOW["jobs"]["build-and-push"]
-    from_workflow = {entry["image"] for entry in job["strategy"]["matrix"]["include"]}
+    plan = WORKFLOW["jobs"]["plan"]["steps"][0]["run"]
+    from_workflow = set(re.findall(r'"image": "([^"]+)"', plan))
     assert from_jenkins and from_jenkins == from_workflow, (from_jenkins, from_workflow)
     return from_jenkins
 

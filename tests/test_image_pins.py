@@ -169,8 +169,8 @@ _BUILDX_OPTION = re.compile(r"\b(?:image|generator)=([^\s,\"']+)")
 
 
 def _is_publish_destination(path: str, keys: tuple) -> bool:
-    # docker-publish.yml's matrix names the repositories it pushes TO.
-    return path.endswith("docker-publish.yml") and "matrix" in keys
+    # docker-publish.yml's plan step names the repositories it pushes TO.
+    return path.endswith("docker-publish.yml") and ("matrix" in keys or "plan" in keys)
 
 
 @pytest.mark.parametrize("path", GITHUB_FILES)

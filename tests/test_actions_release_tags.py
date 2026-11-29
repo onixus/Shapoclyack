@@ -47,13 +47,13 @@ def test_publish_consumes_validated_tags_and_strict_enrichment():
         "type=raw,value=${{ steps.release.outputs.tag }}",
         "type=raw,value=latest,enable=${{ steps.release.outputs.stable == 'true' && matrix.latest != false }}",
     ]
-    # screenshot-worker is the entry that sets latest: false. Without it the
-    # extra clause is dead and a stable dispatch would tag that image :latest.
-    worker = next(
-        row for row in WORKFLOW["jobs"]["build-and-push"]["strategy"]["matrix"]["include"]
-        if row["name"] == "screenshot-worker"
-    )
-    assert worker["latest"] is False
+    # screenshot-worker is the catalog entry that sets latest: false. Without
+    # it the extra clause is dead and a stable dispatch would tag that image
+    # :latest. The matrix itself is chosen at runtime; the catalog is the
+    # source the plan step emits.
+    plan = WORKFLOW["jobs"]["plan"]["steps"][0]["run"]
+    assert '"name": "screenshot-worker"' in plan
+    assert '"latest": False' in plan
     build = next(step for step in STEPS if step.get("id") == "build")
     assert "ENRICHMENT_STRICT=1" in build["with"]["build-args"].splitlines()
     assert STEPS.index(GATE) < STEPS.index(build)
