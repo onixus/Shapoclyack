@@ -1,0 +1,53 @@
+name: Move latest
+
+# Points :latest at an already published release tag. Does not rebuild and
+# does not sign again: the signature is on the digest, and this only adds a
+# tag. Used when a stable publish left :latest behind.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, for example shapoclyack-0.51-1129
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  retag:
+    name: Point latest at the release tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse anything that is not a stable release tag
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^shapoclyack-[0-9]+\.[0-9]+-[0-9]{4}$ ]]; then
+            echo "refusing '$RELEASE_TAG': only a stable shapoclyack release tag may become latest" >&2
+            exit 1
+          fi
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        with:
+          driver-opts: image=moby/buildkit:v0.32.2@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+
+      - name: Move latest
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          for name in scanner api aio; do
+            image="ghcr.io/onixus/shapoclyack-${name}"
+            docker buildx imagetools create -t "${image}:latest" "${image}:${RELEASE_TAG}"
+          done

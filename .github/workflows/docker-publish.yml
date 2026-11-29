@@ -66,9 +66,9 @@ jobs:
           # Nmap (NPSL licence, issue #97). screenshot-worker is not part of a
           # normal release; latest stays false, same contract as Jenkinsfile.publish.
           catalog = [
-              {"name": "scanner", "dockerfile": "Dockerfile", "image": "ghcr.io/onixus/shapoclyack-scanner"},
-              {"name": "api", "dockerfile": "Dockerfile.api", "image": "ghcr.io/onixus/shapoclyack-api"},
-              {"name": "aio", "dockerfile": "Dockerfile.allinone", "image": "ghcr.io/onixus/shapoclyack-aio"},
+              {"name": "scanner", "dockerfile": "Dockerfile", "image": "ghcr.io/onixus/shapoclyack-scanner", "latest": True},
+              {"name": "api", "dockerfile": "Dockerfile.api", "image": "ghcr.io/onixus/shapoclyack-api", "latest": True},
+              {"name": "aio", "dockerfile": "Dockerfile.allinone", "image": "ghcr.io/onixus/shapoclyack-aio", "latest": True},
               {"name": "screenshot-worker", "dockerfile": "Dockerfile.screenshot-worker", "image": "ghcr.io/onixus/shapoclyack-screenshot-worker", "latest": False},
           ]
           known = {row["name"] for row in catalog}
