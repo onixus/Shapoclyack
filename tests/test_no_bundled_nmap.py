@@ -37,10 +37,10 @@ def test_publish_matrix_has_no_nmap_variants() -> None:
     assert "m.latest != false" in jenkins
 
     workflow = (ROOT / ".github/workflows/docker-publish.yml").read_text(encoding="utf-8")
-    names = re.findall(r"- name: ([\w-]+)\n\s+dockerfile:", workflow)
+    names = re.findall(r'"name": "([\w-]+)"', workflow)
     assert names[:3] == ["scanner", "api", "aio"]
     assert "screenshot-worker" in names
-    assert "latest: false" in workflow
+    assert '"latest": False' in workflow
 
 
 def test_migration_note_is_linked_from_docs_index() -> None:
