@@ -24,7 +24,6 @@ PROMPT_VERSION = "operator-intent-v2"
 TOOL_VERSION = "typed-intent-gateway-v1"
 # Durable execution bound: one intent task performs at most one inference step
 # and selects at most one tool. There is no second step and no agent loop.
-MAX_STEPS = 8
 
 
 class PlannerContext(BaseModel):

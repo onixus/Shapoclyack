@@ -41,6 +41,16 @@ def _config(settings):
 
 #: Package-version grammars by inventory purl type, as in patch_gap._PURL_FLAVORS.
 _PURL_FLAVORS = {"deb": "deb", "rpm": "rpm"}
+#: Classifier reasons that may cross the wire. Advisory limitations such as
+#: ``unorderable_fixes`` are not freshness and stay off ``feed_status``.
+_FEED_REASONS = frozenset({
+    "inventory_stale", "advisory_stale", "matched_advisory_stale",
+    "inventory_snapshot_changed", "inventory_time_unknown",
+    "insufficient_inventory_or_coverage", "no_advisory_data",
+    "unverified_or_seed_feed", "feed_time_unknown",
+    "matched_advisory_time_unknown", "advisory_changed_or_unsupported",
+    "vendor_has_no_fix", "unsupported_match_status",
+})
 
 
 def _version_order(card):
@@ -67,6 +77,17 @@ def _version_order(card):
     except version_compare.VersionParseError:
         return "unorderable"
     return "below" if order < 0 else "fixed"
+
+
+def _feed_status(card):
+    """Classifier reason, never an advisory limitation and never ``current``."""
+    reason = card.get("reason")
+    if reason is None:
+        limitations = card.get("limitations") or []
+        reason = next((item for item in limitations if item in _FEED_REASONS), None)
+    if reason is None and card.get("status") in {"stale", "unknown"}:
+        reason = card["status"]
+    return reason if reason in _FEED_REASONS or reason in {"stale", "unknown"} else "unknown"
 
 
 def minimized_text(context):
@@ -180,14 +201,9 @@ def device_corpus(settings, principal, device_id):
             source_hash = _digest({"context": projected, "references": references, "kind": kind})
             citation = {"source_id": source_id, "source_type": "document", "source_hash": source_hash,
                         "snapshot_id": snapshot, "observed_at": references[0]["observed_at"], "status": "partial"}
-            # Freshness is the card classifier, not an advisory limitation such as
-            # unorderable_fixes. A missing reason is unknown, never "current".
-            reason = card.get("reason")
-            if reason is None and card.get("status") in {"stale", "unknown"}:
-                reason = card["status"]
             item = {**citation, "source_kind": kind, "context": projected, "citation": citation,
                     "document_hash": source_hash, "evidence_source_id": None, "references": references,
-                    "feed_status": reason or "unknown"}
+                    "feed_status": _feed_status(card)}
             if kind == "advisory":
                 # installed vs target is meaningful only against the advisory fix.
                 item["version_order"] = _version_order(card)

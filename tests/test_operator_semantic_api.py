@@ -224,7 +224,7 @@ def test_device_response_is_allowlisted_and_drops_unlisted_card_fields(env, monk
                              "context", "citation"}
         assert set(item["context"]) <= {"package", "version", "distro", "distro_release", "architecture",
                                         "advisory_id", "provider", "cve_ids", "feed_status", "version_order"}
-        assert item["context"]["feed_status"] in {"unknown", "inventory_stale", "advisory_stale"}
+        assert item["context"]["feed_status"] in {"unknown", "inventory_stale", "advisory_stale", "vendor_has_no_fix"}
         assert item["context"].get("version_order") in {None, "below", "fixed", "unorderable"}
         opened = client.get(BASE + "/sources/" + item["source_id"], headers=headers["viewer"], params={
             "tenant_id": "default", "snapshot_id": item["snapshot_id"],

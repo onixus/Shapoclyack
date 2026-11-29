@@ -257,6 +257,15 @@ def _card(installed, target, purl, limitations=(), source_id="1"):
             "sources": [source]}
 
 
+def test_version_order_reads_the_card_purl_the_source_does_not_carry():
+    # Production cards keep purl on the card. The source dict is hashed and has none.
+    card = _card("1.0-1", "1.0-2", "pkg:deb/ubuntu/curl@1.0-1")
+    card["purl"] = card["sources"][0].pop("purl")
+    assert semantic._version_order(card) == "below"
+    assert semantic._feed_status({**card, "status": "stale", "limitations": ["inventory_stale"]}) == "inventory_stale"
+    assert semantic._feed_status({**card, "limitations": ["unorderable_fixes"]}) == "unknown"
+
+
 def test_unorderable_version_never_outranks_exact_cve_hit(monkeypatch):
     from api.services.local_operator import remediation
 
