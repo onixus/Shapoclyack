@@ -198,8 +198,6 @@ def test_platform_admin_reads_only_tenants_with_current_membership(env):
 
 def test_device_response_is_allowlisted_and_drops_unlisted_card_fields(env, monkeypatch):
     """A secret riding on the card or its context never crosses the API."""
-    from api.routes import operator_evidence
-
     client, _, headers, _ = env
     assert refresh(env).status_code == 200
     original = semantic.device_corpus
@@ -211,7 +209,8 @@ def test_device_response_is_allowlisted_and_drops_unlisted_card_fields(env, monk
             item["context"]["secret_context_field"] = "context-secret"
         return corpus
 
-    monkeypatch.setattr(operator_evidence, "semantic", semantic)
+    # The route imports semantic inside the call, so the module object is the
+    # one to patch. operator_evidence has no semantic attribute of its own.
     monkeypatch.setattr(semantic, "device_corpus", poisoned)
     response = search(env, query="curl")
     assert response.status_code == 200, response.text
