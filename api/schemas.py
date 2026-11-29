@@ -3284,6 +3284,9 @@ class ComplianceFrameworkInfo(BaseModel):
     version: str
     scope_note: str
     control_count: int
+    #: ``ru`` for the built-in Russian catalogues. The console must not keep its
+    #: own copy of that set. Custom imports stay ``en``.
+    labels: Literal["ru", "en"] = "en"
 
 
 class ComplianceEvidenceItem(BaseModel):

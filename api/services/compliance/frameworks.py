@@ -1210,6 +1210,7 @@ def list_frameworks() -> list[dict[str, Any]]:
             "version": framework.version,
             "scope_note": framework.scope_note,
             "control_count": len(framework.controls),
+            "labels": "ru" if framework.framework_id in RU_FRAMEWORK_IDS else "en",
         }
         for framework in FRAMEWORKS.values()
     ]

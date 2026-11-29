@@ -83,6 +83,7 @@ describe("CompliancePage", () => {
         version: "4.0",
         scope_note: "subset",
         control_count: 10,
+        labels: "en",
       },
     ]);
   });
@@ -161,6 +162,7 @@ describe("CompliancePage", () => {
         version: "2025",
         scope_note: "Каталог наблюдаемых мер.",
         control_count: 1,
+        labels: "ru",
       },
     ]);
     vi.spyOn(apiModule, "fetchCompliancePosture").mockResolvedValue(

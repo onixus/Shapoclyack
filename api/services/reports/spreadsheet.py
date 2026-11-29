@@ -75,6 +75,11 @@ def control_ref(control: dict[str, Any]) -> str:
     point = points[-1] if points else ""
     if point and point != control_id:
         return point
+    # A split such as «ЗИС.3-протокол» is a catalogue key, not a measure code.
+    # The parent's code is the point; the suffix stays in the catalogue-id column.
+    stem, separator, _suffix = control_id.rpartition("-")
+    if separator and stem:
+        return stem
     return citation or control_id
 
 _SEVERITIES = ("critical", "high", "medium", "low", "unknown")

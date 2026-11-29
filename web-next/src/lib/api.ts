@@ -3888,6 +3888,8 @@ export type ComplianceFrameworkInfo = {
    * "82% of PCI DSS" is never read as "82% compliant". */
   scope_note: string;
   control_count: number;
+  /** ``ru`` when the API says this catalogue uses Russian status labels. */
+  labels?: "ru" | "en";
 };
 
 export type ComplianceEvidenceItem = {

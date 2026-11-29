@@ -66,6 +66,11 @@ def test_cell_defuses_every_formula_prefix(value):
 def test_control_ref_prints_the_normative_point_not_the_catalogue_label():
     assert spreadsheet.control_ref({"control_id": "КИИ.УЯЗ", "citation": "№ 239 АУД.2"}) == "№ 239 АУД.2"
     assert spreadsheet.control_ref({"control_id": "АНЗ.1"}) == "АНЗ.1"
+    # A split key is not a measure code. The report prints the parent code.
+    assert spreadsheet.control_ref({"control_id": "ЗИС.3-протокол"}) == "ЗИС.3"
+    assert spreadsheet.control_ref({
+        "control_id": "АНЗ.1-эксплуатация", "title": "Устранение известных эксплуатируемых уязвимостей",
+    }) == "АНЗ.1"
     assert spreadsheet.control_ref({
         "control_id": "ИАФ.3", "citation": "ИАФ.3", "title": "Аутентификация (п. 3.6 № 117)",
     }) == "п. 3.6 № 117"

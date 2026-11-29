@@ -26,16 +26,6 @@ const STATUS_KEY: Record<ComplianceControlStatus["status"], "ui.pass" | "ui.fail
   not_assessed: "ui.notAssessed",
 };
 
-// The Russian catalogues get Russian verdicts on the observed control;
-// PCI / CIS / ISO keep the shared Pass / Fail / No source data labels.
-const RU_FRAMEWORK_IDS = new Set([
-  "fstec-117",
-  "fstec-21",
-  "fstec-239",
-  "fz-187",
-  "gost-r-57580.1-2017",
-]);
-
 const RU_STATUS_KEY: Record<
   ComplianceControlStatus["status"],
   "ui.ruStatus.pass" | "ui.ruStatus.fail" | "ui.ruStatus.notAssessed"
@@ -67,8 +57,10 @@ function ControlRow({
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const ref = control.citation || control.control_id;
-  const catalogueLabel = control.citation && control.citation !== control.control_id;
+  const cited = control.citation && control.citation !== control.control_id ? control.citation : "";
+  const stem = control.control_id.includes("-") ? control.control_id.slice(0, control.control_id.lastIndexOf("-")) : "";
+  const ref = cited || stem || control.control_id;
+  const catalogueLabel = ref !== control.control_id;
   return (
     <li className="border-b border-border/60 last:border-0">
       <button
@@ -163,7 +155,8 @@ export default function CompliancePage() {
 
   const postureQuery = useCompliancePosture(frameworkId);
   const posture = postureQuery.data;
-  const ru = RU_FRAMEWORK_IDS.has(posture?.framework_id ?? "");
+  const ru = (frameworks.find((item) => item.framework_id === (posture?.framework_id ?? frameworkId))?.labels
+    ?? "en") === "ru";
 
   return (
     <div className="space-y-6">
