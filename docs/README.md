@@ -173,8 +173,9 @@ Documentation is part of the feature definition. A behavior change is incomplete
 
 ## Version scope
 
-This documentation index was reconciled with `main @ 30241a78` (after #692)
-on **2026-11-29**. The stable release cut from it,
+This documentation index was reconciled with `main @ 3ea6ea99` (after #696)
+on **2026-11-29**. The published release tag is `shapoclyack-0.51-1129`
+at `9c6879f7`. The stable release cut from this line,
 [shapoclyack-0.51-1129](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129),
 is the latest published release; see its
 [release notes](releases/0.51-1129.md). It succeeds

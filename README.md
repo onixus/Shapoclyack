@@ -12,7 +12,7 @@ Shapoclyack turns external discovery into a verifiable remediation workflow. It 
 
 **[Getting Started](docs/getting-started.md)** · **[Closed-loop Demo](docs/demo-remediation-loop.md)** · **[Architecture](docs/architecture.md)** · **[Web UI](docs/ui.md)** · **[Documentation](docs/README.md)** · **[Русская версия](README.ru.md)** · **[Changelog](CHANGELOG.md)** · **[Roadmap](ROADMAP.md)**
 
-> Documentation describes `main` (`30241a78`, after PR #692). The latest stable release is
+> Documentation describes `main` (`3ea6ea99`, after PR #696). The latest stable release is
 > [`shapoclyack-0.51-1129`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129) (2026-11-29); see its [release notes](docs/releases/0.51-1129.md)
 > (succeeding [`shapoclyack-0.50-1124`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.50-1124), [notes](docs/releases/0.50-1124.md)) and [version scope](docs/README.md#version-scope) before applying these
 > instructions to a release installation.
@@ -49,7 +49,7 @@ Choose an installation path; commands run from a checked repository root.
 | Goal | Path | Requirements |
 |---|---|---|
 | Install prebuilt images on one Linux server | [Server installation](docs/server-install.ru.md) | Python 3.9+, Docker Engine, Compose v2, HTTPS reverse proxy |
-| Evaluate locally with image builds | [Getting started](docs/getting-started.md) | Docker, kind, kubectl, OpenSSL, at least 4 GB free RAM; Pulse `v1.5.0` release access |
+| Evaluate locally with image builds | [Getting started](docs/getting-started.md) | Docker, kind, kubectl, OpenSSL, at least 4 GB free RAM; Pulse `v1.6.0` release access |
 | Deploy or upgrade Kubernetes workloads | [Kubernetes / Kustomize](k8s/README.md), [Helm](docs/helm.md) | Cluster, registry access, secrets and storage config |
 
 For a server installation without building on the host:
@@ -147,10 +147,10 @@ Latest stable release: [shapoclyack-0.51-1129](https://github.com/onixus/Shapocl
 | `ghcr.io/onixus/shapoclyack-api` | API and Web UI |
 | `ghcr.io/onixus/shapoclyack-scanner` | Scanner and sensor runtime (`python -m agent`, includes `nuclei` patched with `go-jose/v4` `v4.1.6`) |
 
-Use reviewed `tag@sha256:<digest>` references in production. Installer defaults are pinned (with per-platform Pulse `v1.5.0` pins in `scripts/pulse-pinned.sha256`); a tag alone can move. Artifact verification and release policy are in the [release contract](docs/release-contract.md).
+Use reviewed `tag@sha256:<digest>` references in production. The `shapoclyack-0.51-1129` index digests are in the [release notes](docs/releases/0.51-1129.md). Installer defaults are pinned (with per-platform Pulse `v1.6.0` pins in `scripts/pulse-pinned.sha256`); a tag alone can move. Artifact verification and release policy are in the [release contract](docs/release-contract.md).
 
 ## Security & Licensing Notes
 
 Shapoclyack is licensed under [Apache 2.0](LICENSE). See the [security policy](.github/SECURITY.md) for disclosure and supported versions, and [third-party licenses](docs/third-party.md).
 
-The images use Pulse (`v1.5.0`) and contain no Nmap binaries or NSE data (only three images are published: `scanner`, `api`, `aio`; the last release with an `-nmap` image tag is `0.47-1009-rc1`), and the product no longer runs Nmap: configurations that name the Nmap backend or `nmap_timing` are rejected at load time, while Rhai Pulse plugins are decoupled from container layers and managed via `scripts/fetch-pulse-plugins.sh` into `service_probe.pulse.plugins_dir`. Replacement details, historical run handling and residual coverage gaps are in [Migrating off Nmap](docs/nmap-migration.md).
+The images use Pulse (`v1.6.0`) and contain no Nmap binaries or NSE data (only three images are published: `scanner`, `api`, `aio`; the last release with an `-nmap` image tag is `0.47-1009-rc1`), and the product no longer runs Nmap: configurations that name the Nmap backend or `nmap_timing` are rejected at load time, while Rhai Pulse plugins are decoupled from container layers and managed via `scripts/fetch-pulse-plugins.sh` into `service_probe.pulse.plugins_dir`. Replacement details, historical run handling and residual coverage gaps are in [Migrating off Nmap](docs/nmap-migration.md).
