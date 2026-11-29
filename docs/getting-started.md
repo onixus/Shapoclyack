@@ -13,9 +13,11 @@ sudo python3 scripts/install-server.py install --url https://scan.example.com
 
 Copy just this script to the server; no repository checkout or build tools are
 needed. It pulls the digest-pinned release image, creates PostgreSQL and random
-credentials, runs migrations and waits for readiness. A host HTTPS reverse proxy
-is required. See the [server installation guide (RU)](server-install.ru.md) for
-requirements, management, backups and upgrades. The kind workflow below is for
+credentials, runs migrations and waits for readiness. Optional modules are
+`--with screenshots` and `--bdu DIR`; an existing install uses `enable` and
+`disable`. A host HTTPS reverse proxy is required. See the
+[server installation guide (RU)](server-install.ru.md) for requirements,
+management, backups and upgrades. The kind workflow below is for
 local development and builds an image.
 
 ## Prerequisites

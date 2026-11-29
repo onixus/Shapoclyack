@@ -22,7 +22,7 @@ BUNDLE_URL="${BUNDLE_URL:-}"
 # the container restarts for good. The release re-pins it along with them and
 # with SENSOR_IMAGE in api/services/agents.py, which the console's deployment
 # snippets print (tests/test_agent_install_pins.py keeps the two equal).
-AGENT_IMAGE="${AGENT_IMAGE:-ghcr.io/onixus/shapoclyack-scanner:shapoclyack-0.48-1021@sha256:395ba59100a425c3a2a1a0e1420d42965c07e56d222bee53b21b618742fa526e}"
+AGENT_IMAGE="${AGENT_IMAGE:-ghcr.io/onixus/shapoclyack-scanner:shapoclyack-0.51-1129@sha256:598137993de4eba49f46e7185f637ee99705842d371940c0b3c0e87349e109f1}"
 
 log() {
     echo -e "\033[1;34m[INFO]\033[0m $*"

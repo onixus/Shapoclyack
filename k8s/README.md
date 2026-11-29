@@ -3,24 +3,30 @@
 This guide deploys Shapoclyack with Kustomize. For architecture, configuration,
 and operational context, start at [../docs/README.md](../docs/README.md).
 
-Primary cluster runtime for **shapoclyack-0.48-1021+**. Default control plane is the **all-in-one**
+Primary cluster runtime for **shapoclyack-0.51-1129**. Default control plane is the **all-in-one**
 image with Web UI scan start enabled.
 
 | Image | Tag | Digest | Role |
 |-------|-----|--------|------|
-| `ghcr.io/onixus/shapoclyack-aio` | `shapoclyack-0.48-1021` | `sha256:70ac7f95…6d10d4` | API + UI + scanner (**default** Deployment / Job / CronJob) |
-| `ghcr.io/onixus/shapoclyack-scanner` | `shapoclyack-0.48-1021` | `sha256:395ba591…fa526e` | Scanner-only (lighter Job/CronJob alternative) |
-| `ghcr.io/onixus/shapoclyack-api` | `shapoclyack-0.48-1021` | `sha256:57ff1ab4…541341` | Thin API + UI (results-only overlay) |
+| `ghcr.io/onixus/shapoclyack-aio` | `shapoclyack-0.51-1129` | `sha256:1e224152…d19123` | API + UI + scanner (**default** Deployment / Job / CronJob) |
+| `ghcr.io/onixus/shapoclyack-scanner` | `shapoclyack-0.51-1129` | `sha256:59813799…e109f1` | Scanner-only (lighter Job/CronJob alternative) |
+| `ghcr.io/onixus/shapoclyack-api` | `shapoclyack-0.51-1129` | `sha256:b95ea845…2958ef` | Thin API + UI (results-only overlay) |
+
+These three indexes are signed keyless by
+`.github/workflows/docker-publish.yml@refs/tags/shapoclyack-0.51-1129`, not by
+`cosign.pub`. `Jenkinsfile.publish` last signed `shapoclyack-0.50-1124`. An
+admission policy that trusts only the release key will refuse these pods; the
+Kyverno example accepts either identity.
 
 Manifests reference these as `name:tag@sha256:…`. A GHCR tag is mutable — the
-publish job can move `shapoclyack-0.48-1021` onto a different build, and every
+publish job can move `shapoclyack-0.51-1129` onto a different build, and every
 pod that restarts afterwards would silently run something other than what was
 reviewed. The tag stays in the reference so the manifests remain readable; the
 digest is what is actually pulled. When bumping a release, replace both halves
 together: `docker manifest inspect ghcr.io/onixus/shapoclyack-aio:<tag>` or
 
 ```bash
-crane digest ghcr.io/onixus/shapoclyack-aio:shapoclyack-0.48-1021
+crane digest ghcr.io/onixus/shapoclyack-aio:shapoclyack-0.51-1129
 ```
 
 Never hand-edit one half. The same release pins live outside `k8s/` and are
@@ -104,7 +110,7 @@ k8s/shapoclyack/
 ├── base/backup/          # daily pg_dump and ClickHouse BACKUP CronJobs to S3 (docs/disaster-recovery.md)
 ├── base/config/k8s.yaml  # scanner ConfigMap source (one copy per namespace)
 ├── base/networkpolicy-datastores.yaml # ingress to Postgres/ClickHouse/NATS: API (+backup) only
-├── base/screenshot-worker/ # optional component, included by no overlay until its image is pinned
+├── base/screenshot-worker/ # optional component; image pinned, included by no overlay
 ├── base/agents/          # optional VPA for the scanner-executor (not in default base)
 ├── base/local-scan/      # opt-in component: API-local scanning + scan Job/CronJob, network-scan privileged
 ├── base/enrichment/      # optional GeoIP/EPSS/KEV/CVSS4 component: RWX PVC + daily refresh CronJob + patch

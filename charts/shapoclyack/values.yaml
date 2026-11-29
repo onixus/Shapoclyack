@@ -25,13 +25,13 @@ images:
   pullPolicy: IfNotPresent
   api:
     repository: ghcr.io/onixus/shapoclyack-api
-    tag: shapoclyack-0.48-1021
-    digest: sha256:57ff1ab42e82cb6f12bacbc98f85c2a8ab2ac3909623f8dc5983bcbd94541341
+    tag: shapoclyack-0.51-1129
+    digest: sha256:b95ea8452c615540ccaf70205a63a82c208ffe0d349fb96323058dc8be2958ef
   # The scanner-executor image (scanner tools baked in).
   aio:
     repository: ghcr.io/onixus/shapoclyack-aio
-    tag: shapoclyack-0.48-1021
-    digest: sha256:70ac7f954fa68de9c99025cc584817fc35db71fd1f4dc6c4a7118066c66d10d4
+    tag: shapoclyack-0.51-1129
+    digest: sha256:1e22415232e07fde01753967179166205d6beb978c41f710ac89a1d653d19123
   clickhouse:
     repository: clickhouse/clickhouse-server
     tag: 24.8-alpine
@@ -53,8 +53,8 @@ images:
   # Pin digest after that publish; do not invent a sha256.
   screenshotWorker:
     repository: ghcr.io/onixus/shapoclyack-screenshot-worker
-    tag: shapoclyack-0.49-screenshot-worker
-    digest: ""
+    tag: shapoclyack-0.51-1129
+    digest: sha256:2870f875d4b72b8872ce2c0e4cfb6f6cb3c0b25d45b796a9af5ac63fa0da50b8
 
 # Only the API and the executor scale out. The datastores are single-replica:
 # NATS/ClickHouse/Postgres clustering needs different configuration, not a
