@@ -142,6 +142,22 @@ def test_role_gate_is_applied_after_authentication(tmp_path, monkeypatch):
     assert rpc(c, "tools/list").status_code == 403
 
 
+def test_tools_call_strips_platform_admin_cross_tenant_authority(tmp_path, monkeypatch):
+    c, _ = client(tmp_path, platform_admin=True)
+    captured = {}
+
+    def fake_call_tool(settings, principal, name, arguments):
+        captured["principal"] = principal
+        return service.result({"ok": True})
+
+    monkeypatch.setattr(service, "call_tool", fake_call_tool)
+    response = rpc(c, "tools/call", {"name": "list_runs", "arguments": {}})
+    assert response.json()["result"]["isError"] is False
+    assert captured["principal"].is_platform_admin is False
+    assert captured["principal"].tenant_requested is True
+    assert captured["principal"].tenant_id == "a"
+
+
 from tests.conftest import requires_postgres  # noqa: E402
 
 

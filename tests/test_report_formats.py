@@ -66,6 +66,11 @@ def test_cell_defuses_every_formula_prefix(value):
 def test_control_ref_prints_the_normative_point_not_the_catalogue_label():
     assert spreadsheet.control_ref({"control_id": "КИИ.УЯЗ", "citation": "№ 239 АУД.2"}) == "№ 239 АУД.2"
     assert spreadsheet.control_ref({"control_id": "АНЗ.1"}) == "АНЗ.1"
+    # A split key is not a measure code. The report prints the parent code.
+    assert spreadsheet.control_ref({"control_id": "ЗИС.3-протокол"}) == "ЗИС.3"
+    assert spreadsheet.control_ref({
+        "control_id": "АНЗ.1-эксплуатация", "title": "Устранение известных эксплуатируемых уязвимостей",
+    }) == "АНЗ.1"
     assert spreadsheet.control_ref({
         "control_id": "ИАФ.3", "citation": "ИАФ.3", "title": "Аутентификация (п. 3.6 № 117)",
     }) == "п. 3.6 № 117"
@@ -73,6 +78,89 @@ def test_control_ref_prints_the_normative_point_not_the_catalogue_label():
         "control_id": "КУ-сроки", "citation": "п. 3.3 № 117", "title": "Сроки (п. 3.3)",
     }) == "п. 3.3 № 117"
     assert spreadsheet.STATUS_LABELS["not_assessed"] == "No source data"
+
+
+def _ru_compliance_body() -> dict:
+    return {
+        "kind": "compliance",
+        "title": "Compliance",
+        "generated_at": "2026-11-29T00:00:00Z",
+        "period_days": 30,
+        "sections": ["compliance"],
+        "compliance": [
+            {
+                "framework_id": "fstec-117",
+                "name": "ФСТЭК № 117 (ГИС)",
+                "version": "2025",
+                "scope_note": "Каталог наблюдаемых мер; не аттестат.",
+                "controls_passed": 1,
+                "controls_assessed": 2,
+                "controls_not_assessed": 1,
+                "coverage_score": 50.0,
+                "controls": [
+                    {
+                        "control_id": "КУ",
+                        "citation": "п. 3.3 № 117",
+                        "title": "Управление уязвимостями (п. 3.3)",
+                        "status": "failed",
+                        "failing_count": 2,
+                        "recommendation": "Закройте открытую находку с идентификатором CVE.",
+                    },
+                    {
+                        "control_id": "КУ-сроки",
+                        "citation": "п. 3.3 № 117",
+                        "title": "Сроки (п. 3.3)",
+                        "status": "passed",
+                        "failing_count": 0,
+                        "recommendation": "",
+                    },
+                    {
+                        "control_id": "ЗКУ.2",
+                        "title": "Целостность ПО",
+                        "status": "not_assessed",
+                        "failing_count": 0,
+                        "recommendation": "",
+                    },
+                ],
+            }
+        ],
+    }
+
+
+def test_russian_compliance_report_prints_russian_statuses_and_the_recommendation_column():
+    body = _ru_compliance_body()
+    labels = spreadsheet.status_labels("fstec-117")
+    assert labels["failed"] == "Не соответствует"
+    assert labels["passed"] == "Соответствует"
+    assert labels["not_assessed"] == "Не оценено"
+    # PCI keeps the English labels: the global dict is not one-size-fits-all.
+    assert spreadsheet.status_labels("pci-dss-4.0")["failed"] == "Fail"
+
+    tables = spreadsheet.tables(body)
+    control_table = next(t for t in tables if t[0].startswith("ФСТЭК"))
+    header, rows = control_table[1], control_table[2]
+    assert "Рекомендация" in header
+    assert "Пункт" in header and "Status" not in header
+    statuses = [row[header.index("Статус")] for row in rows]
+    assert statuses == ["Не соответствует", "Соответствует", "Не оценено"]
+    recommendations = [row[header.index("Рекомендация")] for row in rows]
+    assert recommendations[0].startswith("Закройте открытую находку")
+    assert recommendations[1] == "" and recommendations[2] == ""
+    # The catalogue label never reaches the normative-ref column.
+    refs = [row[0] for row in rows]
+    assert "КУ-сроки" not in refs and refs[0] == "п. 3.3 № 117"
+
+    html_out = renderer.render(body, "html").decode("utf-8")
+    assert "Не соответствует" in html_out
+    assert "Рекомендация" in html_out
+    assert "Пункт" in html_out and "Normative ref" not in html_out
+    assert "Закройте открытую находку" in html_out
+    assert "Доля оценённых пунктов, которые прошли" in html_out
+    assert "«Не оценено» — это не вердикт регулятора" in html_out
+    assert "КУ-сроки" not in html_out.split("<table>")[-1]
+
+    pdf_out = renderer.render(body, "pdf")
+    assert pdf_out.startswith(b"%PDF")
 
 
 def test_cell_leaves_text_and_numbers_alone():

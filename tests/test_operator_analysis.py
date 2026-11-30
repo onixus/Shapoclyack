@@ -287,6 +287,40 @@ def test_stale_sources_have_no_compact_ref_and_eligible_subset_remains_selectabl
         validate_output(json.dumps(_compact(1)), "en", binding)
 
 
+def test_groups_are_derived_from_server_context_cve_and_cwe_only():
+    retrieval = _two_sources()
+    retrieval["items"][0]["context"] = {"cve": "CVE-2026-1234", "cwe": "CWE-79",
+        "ip": "192.0.2.1", "owner": "private-owner", "hostname": "private-host"}
+    retrieval["items"][1]["context"] = {"cve": "CVE-2026-1234", "severity": "low"}
+    raw = {"language": "en", "summary": "review_required", "recommendations": [
+        {"source_ref": ref, "category": "vulnerability", "proposed_priority": "low",
+         "next_steps": ["verify_evidence"]} for ref in (0, 1)]}
+    result = validate_output(json.dumps(raw), "en", bind(retrieval))
+    assert result["groups"] == [
+        {"key_type": "cve", "key": "CVE-2026-1234", "source_refs": [0, 1]},
+        {"key_type": "cwe", "key": "CWE-79", "source_refs": [0]}]
+    # Groups never disclose owner, IP or hostname and are absent without keys.
+    assert "private-owner" not in json.dumps(result["groups"])
+    assert "192.0.2.1" not in json.dumps(result["groups"])
+    assert "private-host" not in json.dumps(result["groups"])
+    # A source whose context carries no cve/cwe forms no group.
+    keyless = _two_sources()
+    for item in keyless["items"]:
+        item["context"] = {key: value for key, value in item["context"].items()
+                           if key not in ("cve", "cwe")}
+    plain = validate_output(json.dumps(_compact()), "en", bind(keyless))
+    assert plain["groups"] == []
+
+
+def test_group_keys_come_only_from_selected_sources_and_frozen_snapshot():
+    retrieval = _two_sources()
+    retrieval["items"][0]["context"] = {"cve": "CVE-2026-1234"}
+    retrieval["items"][1]["context"] = {"cve": "CVE-2099-9999"}
+    # Only source 0 is selected; the unselected source's CVE forms no group.
+    result = validate_output(json.dumps(_compact()), "en", bind(retrieval))
+    assert result["groups"] == [{"key_type": "cve", "key": "CVE-2026-1234", "source_refs": [0]}]
+
+
 def test_analysis_helpers_require_explicit_held_binding():
     retrieval = _two_sources()
     for operation in (lambda: build_prompt("en", retrieval), lambda: output_schema(retrieval),

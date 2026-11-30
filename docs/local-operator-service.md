@@ -44,6 +44,9 @@ a request paused before account deletion cannot resume into a recreated account.
 Session/task ownership is always the pair
 `tenant_id + username`: an administrator cannot read another user's history by
 naming its ID. A missing resource and a foreign resource both return 404.
+Reconnect means polling `GET /tasks/{task_id}`; there is no SSE or websocket
+operator stream. On MCP `tools/call`, a platform administrator reads evidence
+only within the requested tenant, without cross-tenant visibility.
 
 | Method and path under `/api/operator` | Authority | Behavior |
 |---|---|---|
@@ -187,3 +190,5 @@ drops all operator tables and history; back up first and stop API/worker use.
 Disabling the feature preserves stored state and leaves normal scanning working.
 A real clean-station backup/restore/offline/GPU drill is not established by unit
 or PostgreSQL integration tests and remains part of deployment acceptance.
+Production restore drill evidence is still outstanding (evidence-blocked); a
+restore script is not CI proof of recoverability.

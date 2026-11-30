@@ -3284,6 +3284,9 @@ class ComplianceFrameworkInfo(BaseModel):
     version: str
     scope_note: str
     control_count: int
+    #: ``ru`` for the built-in Russian catalogues. The console must not keep its
+    #: own copy of that set. Custom imports stay ``en``.
+    labels: Literal["ru", "en"] = "en"
 
 
 class ComplianceEvidenceItem(BaseModel):
@@ -3320,6 +3323,11 @@ class ComplianceControlStatus(BaseModel):
     failing_count: int = 0
     accepted_count: int = 0
     evidence: list[ComplianceEvidenceItem] = Field(default_factory=list)
+    #: Remediation text for the observation that failed this control, in
+    #: Russian for the Russian catalogues. Non-empty only when ``status`` is
+    #: ``failed``; the empty string at ``passed`` / ``not_assessed`` *is*
+    #: «не требуется». It never states compliance with a document.
+    recommendation: str = ""
     not_assessed_reason: str | None = None
     framework_id: str | None = None
 

@@ -74,7 +74,9 @@ def _authorize(settings, context: OperatorContext, *, writer=False) -> TenantPri
                 role=role,
                 rank=rank,
                 tenant_requested=True,
-                is_platform_admin=user.role == "admin",
+                # Evidence retrieval is always confined to the resolved tenant:
+                # a console admin still holds no cross-tenant read here.
+                is_platform_admin=False,
             )
     except store.OperatorStoreError:
         raise HTTPException(status_code=403, detail="operator_access_revoked") from None
@@ -119,6 +121,11 @@ def _safe_scalar(key, value):
         "asset_id": r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}",
         "package": r"@?[A-Za-z0-9][A-Za-z0-9_.+@/~-]{0,190}",
         "version": r"[A-Za-z0-9][A-Za-z0-9_.+~:-]{0,191}",
+        "distro": r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}",
+        "distro_release": r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}",
+        "architecture": r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}",
+        "advisory_id": r"[A-Za-z0-9][A-Za-z0-9_.:+-]{0,191}",
+        "provider": r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}",
     }
     return key in patterns and re.fullmatch(patterns[key], value) is not None
 
@@ -216,6 +223,19 @@ def _console_target(value, settings=None, principal=None):
     return {"kind": "run", "run_id": run_id}
 
 
+def _wire_value(key, value):
+    """Allowlisted scalars only. A dict or list in a top-level field is not data."""
+    if key in {"source_at", "indexed_at", "observed_at"}:
+        return isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z", value) is not None
+    if key in {"source_kind", "feed_status", "version_order", "status", "source_type"}:
+        return isinstance(value, str) and re.fullmatch(r"[a-z_]{1,32}", value) is not None
+    if key in {"source_id", "snapshot_id"}:
+        return isinstance(value, str) and 1 <= len(value) <= 256
+    if key in {"source_hash", "document_hash"}:
+        return isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}", value) is not None
+    return False
+
+
 def _item(value, settings=None, principal=None):
     # Retrieval constructs these fields from structured scan facts. Never expose
     # a source's arbitrary URLs, titles, banner text, or nested raw metadata.
@@ -226,10 +246,12 @@ def _item(value, settings=None, principal=None):
         "document_hash",
         "source_type",
         "observed_at",
-        "indexed_at",
         "status",
     }
     result = {key: value[key] for key in fields if key in value}
+    for key in ("source_kind", "source_at", "indexed_at"):
+        if key in value and _wire_value(key, value[key]):
+            result[key] = value[key]
     target = _console_target(value, settings, principal)
     if target is not None:
         result["console_target"] = target
@@ -245,12 +267,29 @@ def _item(value, settings=None, principal=None):
         "asset_id",
         "package",
         "version",
+        "distro",
+        "distro_release",
+        "architecture",
+        "advisory_id",
+        "provider",
     }
     result["context"] = {
         key: val
         for key, val in context.items()
         if key in allowed and _safe_scalar(key, val)
     }
+    if _wire_value("feed_status", value.get("feed_status")):
+        result["context"]["feed_status"] = value["feed_status"]
+    if value.get("version_order") in {"below", "fixed", "unorderable"}:
+        result["context"]["version_order"] = value["version_order"]
+    cve_ids = context.get("cve_ids")
+    if isinstance(cve_ids, list):
+        # Advisory identities are data only when they are exact CVE ids.
+        from api.services.local_operator.retrieval import CVE
+
+        result["context"]["cve_ids"] = [
+            cve for cve in cve_ids[:100] if isinstance(cve, str) and CVE.fullmatch(cve)
+        ]
     if isinstance(context.get("counts"), dict):
         result["context"]["counts"] = {
             key: val
@@ -385,6 +424,13 @@ def _semantic_call(settings, context, action, *, writer=False, **kwargs):
         corpus = semantic.device_corpus(settings, principal, kwargs["device_id"])
         if result["snapshot_id"] != corpus["source_snapshot"]:
             raise HTTPException(409, detail="operator_source_changed")
+        # Device evidence crosses the same boundary as run evidence: the
+        # service result is authoritative, the wire shape is the allowlist.
+        # Raw card text, references and unlisted fields never leave.
+        if "items" in result:
+            result = {**result, "items": [_item(item) for item in result["items"]]}
+        elif "source_id" in result:
+            result = _item(result)
         return result
     except GatewayError as exc:
         code = {

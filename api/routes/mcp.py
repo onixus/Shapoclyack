@@ -122,7 +122,10 @@ async def post_message(request: Request, principal: Annotated[TenantPrincipal, D
         if set(params) - {"name", "arguments"} or not isinstance(params.get("name"), str) or not isinstance(params.get("arguments", {}), dict):
             return rpc_error(request_id, -32602, "Invalid tool call")
         try:
-            value = await run_in_threadpool(service.call_tool, settings, principal, params["name"], params.get("arguments", {}))
+            # MCP tools/call always reads evidence with the caller's own tenant
+            # scope; platform-admin cross-tenant visibility does not apply here.
+            tool_principal = principal.model_copy(update={"is_platform_admin": False, "tenant_requested": True})
+            value = await run_in_threadpool(service.call_tool, settings, tool_principal, params["name"], params.get("arguments", {}))
         except ValueError:
             return rpc_error(request_id, -32602, "Unknown tool or invalid arguments")
         except Exception:

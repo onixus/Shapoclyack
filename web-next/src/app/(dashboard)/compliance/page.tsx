@@ -26,17 +26,41 @@ const STATUS_KEY: Record<ComplianceControlStatus["status"], "ui.pass" | "ui.fail
   not_assessed: "ui.notAssessed",
 };
 
+const RU_STATUS_KEY: Record<
+  ComplianceControlStatus["status"],
+  "ui.ruStatus.pass" | "ui.ruStatus.fail" | "ui.ruStatus.notAssessed"
+> = {
+  passed: "ui.ruStatus.pass",
+  failed: "ui.ruStatus.fail",
+  not_assessed: "ui.ruStatus.notAssessed",
+};
+
 function StatusIcon({ status }: { status: ComplianceControlStatus["status"] }) {
   if (status === "passed") return <ShieldCheck className="h-4 w-4 text-success" />;
   if (status === "failed") return <ShieldX className="h-4 w-4 text-danger" />;
   return <MinusCircle className="h-4 w-4 text-muted-foreground" />;
 }
 
-function ControlRow({ control }: { control: ComplianceControlStatus }) {
+function signalLabel(t: ReturnType<typeof useT>, signal: string, ru: boolean): string {
+  const key = `ui.signal.${signal}` as "ui.signal.unpatched_cve";
+  if (!ru) return signal.replaceAll("_", " ");
+  const label = t(key);
+  return label === key ? signal.replaceAll("_", " ") : label;
+}
+
+function ControlRow({
+  control,
+  ru,
+}: {
+  control: ComplianceControlStatus;
+  ru: boolean;
+}) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const ref = control.citation || control.control_id;
-  const catalogueLabel = control.citation && control.citation !== control.control_id;
+  const cited = control.citation && control.citation !== control.control_id ? control.citation : "";
+  const stem = control.control_id.includes("-") ? control.control_id.slice(0, control.control_id.lastIndexOf("-")) : "";
+  const ref = cited || stem || control.control_id;
+  const catalogueLabel = ref !== control.control_id;
   return (
     <li className="border-b border-border/60 last:border-0">
       <button
@@ -56,20 +80,30 @@ function ControlRow({ control }: { control: ComplianceControlStatus }) {
             <span className="text-sm text-foreground">{control.title}</span>
           </span>
           <span className="mt-1 block text-xs text-muted-foreground">{control.rationale}</span>
+          {control.status === "failed" && control.recommendation ? (
+            <span className="mt-1 block whitespace-pre-line text-xs text-foreground">
+              <span className="font-semibold">{t("ui.recommendation")}: </span>
+              {control.recommendation}
+            </span>
+          ) : null}
         </span>
         <span className="flex shrink-0 items-center gap-2">
           {control.failing_count > 0 ? (
             <Badge variant="outline" className="border-danger/30 text-danger">
-              {control.failing_count} failing
+              {ru
+                ? `${t("ui.ruFailing")}: ${control.failing_count}`
+                : `${control.failing_count} failing`}
             </Badge>
           ) : null}
           {control.accepted_count > 0 ? (
             <Badge variant="outline" className="border-warning/30 text-warning">
-              {control.accepted_count} accepted
+              {ru
+                ? `${t("ui.ruAccepted")}: ${control.accepted_count}`
+                : `${control.accepted_count} accepted`}
             </Badge>
           ) : null}
           <Badge variant="outline" className={STATUS_STYLE[control.status]}>
-            {t(STATUS_KEY[control.status])}
+            {t(ru ? RU_STATUS_KEY[control.status] : STATUS_KEY[control.status])}
           </Badge>
         </span>
       </button>
@@ -77,14 +111,17 @@ function ControlRow({ control }: { control: ComplianceControlStatus }) {
         <div className="border-t border-border/60 bg-muted/20 px-4 py-3 text-xs">
           {control.status === "not_assessed" ? (
             <p className="text-muted-foreground">
-              {t("prose.notAssessedBecause", {
-                reason: control.not_assessed_reason ?? t("ui.notAssessed"),
-              })}
+              {ru
+                ? t("prose.notAssessedBecauseRu")
+                : t("prose.notAssessedBecause", {
+                    reason: control.not_assessed_reason ?? t("ui.notAssessed"),
+                  })}
             </p>
           ) : control.evidence.length === 0 ? (
             <p className="text-muted-foreground">
-              No failing evidence. Findings below {control.severity_floor} severity are not counted
-              against this control.
+              {t(ru ? "prose.noFailingEvidenceRu" : "prose.noFailingEvidence", {
+                floor: control.severity_floor,
+              })}
             </p>
           ) : (
             <ul className="space-y-1">
@@ -92,7 +129,10 @@ function ControlRow({ control }: { control: ComplianceControlStatus }) {
                 <li key={`${item.kind}-${item.ref_id}`} className="flex flex-wrap gap-2">
                   <span className="font-mono text-foreground">{item.label}</span>
                   <span className="text-muted-foreground">{item.detail}</span>
-                  <span className="text-muted-foreground">({item.signals.join(", ")})</span>
+                  <span className="text-muted-foreground">
+                    ({ru ? `${t("prose.evidenceSignals")}: ` : ""}
+                    {item.signals.map((signal) => signalLabel(t, signal, ru)).join(", ")})
+                  </span>
                 </li>
               ))}
             </ul>
@@ -115,6 +155,8 @@ export default function CompliancePage() {
 
   const postureQuery = useCompliancePosture(frameworkId);
   const posture = postureQuery.data;
+  const ru = (frameworks.find((item) => item.framework_id === (posture?.framework_id ?? frameworkId))?.labels
+    ?? "en") === "ru";
 
   return (
     <div className="space-y-6">
@@ -151,7 +193,7 @@ export default function CompliancePage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border border-border bg-card p-4">
               <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                {t("prose.assessedControlsPassing")}
+                {ru ? t("ui.ruScoreCaption") : t("prose.assessedControlsPassing")}
               </p>
               <p className="mt-1 text-2xl font-bold text-foreground">
                 {posture.controls_passed}/{posture.controls_assessed}
@@ -163,11 +205,15 @@ export default function CompliancePage() {
               </p>
             </div>
             <div className="rounded-xl border border-border bg-card p-4">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">{t("ui.failing")}</p>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                {ru ? t("ui.ruFailingCaption") : t("ui.failing")}
+              </p>
               <p className="mt-1 text-2xl font-bold text-danger">{posture.controls_failed}</p>
             </div>
             <div className="rounded-xl border border-border bg-card p-4">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">{t("ui.notAssessed")}</p>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                {ru ? t("ui.ruNotAssessedCaption") : t("ui.notAssessed")}
+              </p>
               <p className="mt-1 text-2xl font-bold text-muted-foreground">
                 {posture.controls_not_assessed}
               </p>
@@ -175,7 +221,12 @@ export default function CompliancePage() {
             <div className="rounded-xl border border-border bg-card p-4">
               <p className="text-xs uppercase tracking-wide text-muted-foreground">{t("ui.evidenceBase")}</p>
               <p className="mt-1 text-sm text-foreground">
-                {posture.open_findings} open findings · {posture.asset_count} assets
+                {ru
+                  ? t("ui.ruEvidenceBase", {
+                      findings: posture.open_findings,
+                      assets: posture.asset_count,
+                    })
+                  : `${posture.open_findings} open findings · ${posture.asset_count} assets`}
               </p>
               {/* A control can pass because the estate was fixed or because the
                   findings behind it were marked as never real, and the score is
@@ -186,9 +237,11 @@ export default function CompliancePage() {
                   be able to tell the two apart. */}
               {posture.suppressed_findings > 0 ? (
                 <p className="mt-1 text-xs text-warning">
-                  {posture.suppressed_findings} finding
-                  {posture.suppressed_findings === 1 ? "" : "s"} held out by a false-positive
-                  verdict
+                  {ru
+                    ? t("ui.ruSuppressed", { count: posture.suppressed_findings })
+                    : `${posture.suppressed_findings} finding${
+                        posture.suppressed_findings === 1 ? "" : "s"
+                      } held out by a false-positive verdict`}
                 </p>
               ) : null}
             </div>
@@ -197,15 +250,17 @@ export default function CompliancePage() {
           {/* The scope note is not decoration: without it a coverage score is
               read as a compliance percentage for the whole standard. */}
           <p className="rounded-lg border border-warning/20 bg-warning-subtle px-4 py-3 text-xs text-muted-foreground">
-            <span className="font-semibold text-warning">Scope: </span>
-            {posture.scope_note} The score is the share of assessed controls that pass, not a
-            statement of compliance with {posture.name} {posture.version}.
+            <span className="font-semibold text-warning">{ru ? t("ui.ruScope") : "Scope:"} </span>
+            {posture.scope_note}{" "}
+            {ru
+              ? `Показатель — доля оценённых пунктов, которые прошли, а не утверждение о соответствии ${posture.name} ${posture.version}.`
+              : `The score is the share of assessed controls that pass, not a statement of compliance with ${posture.name} ${posture.version}.`}
           </p>
 
           <div className="rounded-xl border border-border bg-card">
             <ul>
               {posture.controls.map((control) => (
-                <ControlRow key={control.control_id} control={control} />
+                <ControlRow key={control.control_id} control={control} ru={ru} />
               ))}
             </ul>
           </div>

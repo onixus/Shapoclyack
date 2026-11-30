@@ -45,6 +45,8 @@ def _runtime(document: dict[str, Any]) -> frameworks.Framework:
             combinations=tuple(tuple(group) for group in row["combinations"]),
             requires=tuple(row["requires"]), severity_floor=row["severity_floor"],
             rationale=row["rationale"],
+            # Optional override: only read when the import carried the key.
+            recommendation=row.get("recommendation", ""),
         ) for row in body["controls"]),
     )
 
@@ -193,5 +195,6 @@ def list_frameworks(settings: Settings, *, tenant_id: str) -> list[dict[str, Any
         result.extend({
             "framework_id": row.framework_id, "name": row.name, "version": row.version,
             "scope_note": CUSTOM_SCOPE_NOTICE + row.scope_note, "control_count": row.control_count,
+            "labels": "en",
         } for row in rows)
     return result
