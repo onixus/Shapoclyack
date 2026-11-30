@@ -69,6 +69,29 @@ def test_custom_catalogue_uses_existing_assessment_and_report_fold(setup):
     assert posture.json()["controls"][0]["status"] == "not_assessed"
     assert posture.json()["coverage_score"] is None
     assert "not a certification" in posture.json()["scope_note"]
+    # Not assessed: no recommendation, the reason travels in its own field.
+    assert posture.json()["controls"][0]["recommendation"] == ""
+    # A custom control on a dictionary signal gets the shared per-signal text
+    # without importing one.
+    from api.services import assets as assets_service
+    from api.services import vulnerabilities as vulns
+    from api.services.compliance import frameworks as catalog
+
+    run_dir = settings.output_dir / "runs" / "run-c"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "alive_hosts.json").write_text(json.dumps([{"host": "8.8.8.8"}]), encoding="utf-8")
+    (run_dir / "vulnerabilities.json").write_text(json.dumps([
+        {"host": "8.8.8.8", "port": "443", "cve": "CVE-2024-0001", "cvss": 9.8, "severity": "critical"},
+    ]), encoding="utf-8")
+    assets_service.upsert_assets_from_run(settings, tenant_id=tenant_id, run_id="run-c")
+    vulns.register_findings_from_run(settings, tenant_id=tenant_id, run_id="run-c")
+    raw2 = example() | {"framework_id": "custom-acme-v2"}
+    assert upload(client, document=raw2).status_code == 201
+    failed = client.get("/api/compliance/custom-acme-v2", headers=viewer)
+    assert failed.status_code == 200, failed.text
+    entry = failed.json()["controls"][0]
+    assert entry["status"] == "failed"
+    assert entry["recommendation"] == catalog.SIGNAL_RECOMMENDATIONS[signals.UNPATCHED_CVE]
     all_postures = service.assess_all(settings, tenant_id=tenant_id)
     assert "custom-acme-v1" in {row["framework_id"] for row in all_postures}
     assert registry.resolve_framework(settings, "custom-acme-v1", None) is None

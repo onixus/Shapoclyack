@@ -36,6 +36,23 @@ from xml.sax.saxutils import escape as _xml_escape  # nosemgrep: python.lang.sec
 # strips them before deciding whether a cell is a formula.
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 STATUS_LABELS = {"passed": "Pass", "failed": "Fail", "not_assessed": "No source data"}
+#: Russian labels for the Russian catalogues (``frameworks.RU_FRAMEWORK_IDS``).
+#: «Соответствует» is a verdict on the observed control, not on the document.
+RU_STATUS_LABELS = {
+    "passed": "Соответствует",
+    "failed": "Не соответствует",
+    "not_assessed": "Не оценено",
+}
+
+
+def status_labels(framework_id: Any) -> dict[str, str]:
+    """Per-framework status labels; the global dict is not one-size-fits-all."""
+
+    from api.services.compliance import frameworks as catalog
+
+    if str(framework_id or "") in catalog.RU_FRAMEWORK_IDS:
+        return RU_STATUS_LABELS
+    return STATUS_LABELS
 
 #: A table is ``(name, header, rows)``.
 Table = tuple[str, list[str], list[list[Any]]]
@@ -58,6 +75,11 @@ def control_ref(control: dict[str, Any]) -> str:
     point = points[-1] if points else ""
     if point and point != control_id:
         return point
+    # A split such as «ЗИС.3-протокол» is a catalogue key, not a measure code.
+    # The parent's code is the point; the suffix stays in the catalogue-id column.
+    stem, separator, _suffix = control_id.rpartition("-")
+    if separator and stem:
+        return stem
     return citation or control_id
 
 _SEVERITIES = ("critical", "high", "medium", "low", "unknown")
@@ -184,30 +206,61 @@ def tables(body: dict[str, Any]) -> list[Table]:
                 ],
             )
         )
+    from api.services.compliance import frameworks as catalog
+
     for framework in body.get("compliance") or []:
         controls = framework.get("controls") or []
         if controls:
-            header = ["Normative ref", "Catalogue id", "Title", "Status", "Failing findings"]
+            labels = status_labels(framework.get("framework_id"))
+            # The remediation column belongs to the compliance report (the only
+            # one carrying the control table); empty at passed / not_assessed.
+            ru = str(framework.get("framework_id") or "") in catalog.RU_FRAMEWORK_IDS
+            header = (
+                [
+                    "Пункт", "Шифр каталога", "Название", "Статус",
+                    "Несоответствий", "Рекомендация",
+                ]
+                if ru
+                else [
+                    "Normative ref", "Catalogue id", "Title", "Status",
+                    "Failing findings", "Recommendation",
+                ]
+            )
             rows: list[list[Any]] = [
                 [
                     control_ref(c),
                     c.get("control_id"),
                     c.get("title"),
-                    STATUS_LABELS.get(str(c.get("status")), c.get("status")),
+                    labels.get(str(c.get("status")), c.get("status")),
                     c.get("failing_count"),
+                    c.get("recommendation") or "",
                 ]
                 for c in controls
             ]
         else:
-            header = ["Normative ref", "Title", "Coverage score", "No source data"]
+            ru = str(framework.get("framework_id") or "") in catalog.RU_FRAMEWORK_IDS
+            header = (
+                ["Пункт", "Название", "Доля оценённых", "Не оценено"]
+                if ru
+                else ["Normative ref", "Title", "Coverage score", "No source data"]
+            )
+            summary = (
+                (
+                    f"{framework.get('controls_passed', 0)}/"
+                    f"{framework.get('controls_assessed', 0)} оценённых пунктов прошли. "
+                    "«Не оценено» — не вердикт регулятора и не «соответствует»."
+                )
+                if ru
+                else (
+                    f"{framework.get('controls_passed', 0)}/"
+                    f"{framework.get('controls_assessed', 0)} assessed controls passing. "
+                    "No source data is not a regulator verdict and is not a pass."
+                )
+            )
             rows = [
                 [
-                    "(summary)",
-                    (
-                        f"{framework.get('controls_passed', 0)}/"
-                        f"{framework.get('controls_assessed', 0)} assessed controls passing. "
-                        "No source data is not a regulator verdict and is not a pass."
-                    ),
+                    "(сводка)" if ru else "(summary)",
+                    summary,
                     framework.get("coverage_score"),
                     framework.get("controls_not_assessed", 0),
                 ]

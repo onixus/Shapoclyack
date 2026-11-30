@@ -247,6 +247,46 @@ def test_compliance_report_carries_controls_and_executive_one_does_not(tmp_path,
     assert all("controls" not in entry for entry in exec_body["compliance"])
 
 
+def test_a_russian_compliance_report_carries_russian_statuses_and_recommendations(
+    tmp_path, monkeypatch
+):
+    client = configured_client(tmp_path, monkeypatch)
+    settings, tenant_id = _seed(tmp_path)
+    operator = auth_headers(client, "operator")
+
+    report = client.post(
+        "/api/reports/generate",
+        headers=operator,
+        json={"kind": "compliance", "framework_id": "fstec-117", "format": "json"},
+    ).json()
+    key, _media, _name = store.resolve_report_object(
+        settings, report["report_id"], tenant_id=tenant_id
+    )
+    body = json.loads(store.read_report_bytes(settings, key).decode("utf-8"))
+    controls = {c["control_id"]: c for c in body["compliance"][0]["controls"]}
+    # The seeded critical CVE fails КУ; the report carries the same status and
+    # the same Russian recommendation the page shows.
+    assert controls["КУ"]["status"] == "failed"
+    assert controls["КУ"]["recommendation"].startswith("Закройте открытую находку")
+    assert controls["КУ-сроки"]["status"] == "passed"
+    assert controls["КУ-сроки"]["recommendation"] == ""
+    assert all("recommendation" in c for c in controls.values())
+
+    html = client.post(
+        "/api/reports/generate",
+        headers=operator,
+        json={"kind": "compliance", "framework_id": "fstec-117", "format": "html"},
+    ).json()
+    key, _media, _name = store.resolve_report_object(
+        settings, html["report_id"], tenant_id=tenant_id
+    )
+    page = store.read_report_bytes(settings, key).decode("utf-8")
+    assert "Не соответствует" in page
+    assert "Рекомендация" in page
+    assert "Закройте открытую находку" in page
+    assert "Доля оценённых пунктов, которые прошли" in page
+
+
 def test_a_report_is_about_one_tenant_only(tmp_path, monkeypatch):
     client = configured_client(tmp_path, monkeypatch)
     settings, tenant_id = _seed(tmp_path)

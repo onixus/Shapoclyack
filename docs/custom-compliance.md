@@ -81,6 +81,15 @@ expressions, SQL, Python, new signal names or signal-free manual/legal controls
 are executable or automatically assessed. `rationale` and `scope_note` are
 mandatory so reviewers can judge the mapping themselves.
 
+`recommendation` is an optional control field (string, at most 2000
+characters). When omitted or empty, a failed control gets the shared
+per-signal remediation text from `SIGNAL_RECOMMENDATIONS` in
+`api/services/compliance/frameworks.py` — the same map the built-in Russian
+catalogues use — so an import without the field keeps working unchanged and
+still shows a recommendation. A non-empty value overrides that text for the
+control. The field is not required and is not part of the CSV required
+columns; any *other* unknown field is still rejected.
+
 ## CSV
 
 Use `format: "csv"` with the same string envelope. Each row is one control;

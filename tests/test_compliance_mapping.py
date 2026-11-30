@@ -128,6 +128,86 @@ def test_every_catalogued_control_references_a_real_signal():
                 assert len(group) >= 2, f"{control.control_id} has a one-signal combination"
 
 
+def test_russian_catalogues_split_one_observable_statement_per_control():
+    """PCI-style granularity: a parent keeps its id, the split tail takes the signal."""
+
+    splits = {
+        "fstec-117": {
+            "КК": ("КК-протоколы", (sig.MISCONFIGURATION,), (sig.INSECURE_PROTOCOL,)),
+            "КУ": ("КУ-эксплуатация", (sig.UNPATCHED_CVE,), (sig.KNOWN_EXPLOITED,)),
+            "ЗКС.1": ("ЗКС.1-протокол", (sig.WEAK_CRYPTOGRAPHY,), (sig.INSECURE_PROTOCOL,)),
+        },
+        "fstec-21": {
+            "АНЗ.1": ("АНЗ.1-эксплуатация", (sig.UNPATCHED_CVE,), (sig.KNOWN_EXPLOITED,)),
+            "ЗИС.3": ("ЗИС.3-протокол", (sig.WEAK_CRYPTOGRAPHY,), (sig.INSECURE_PROTOCOL,)),
+        },
+        "fstec-239": {
+            "АУД.1": ("АУД.1-классификация", (sig.STALE_ASSET,), (sig.UNCLASSIFIED_ASSET,)),
+            "АУД.2": ("АУД.2-эксплуатация", (sig.UNPATCHED_CVE,), (sig.KNOWN_EXPLOITED,)),
+            "ЗИС.19": ("ЗИС.19-протокол", (sig.WEAK_CRYPTOGRAPHY,), (sig.INSECURE_PROTOCOL,)),
+        },
+        "fz-187": {
+            "КИИ.УЯЗ": ("КИИ.УЯЗ-эксплуатация", (sig.UNPATCHED_CVE,), (sig.KNOWN_EXPLOITED,)),
+            "КИИ.КОНФ": ("КИИ.КОНФ-раскрытие", (sig.MISCONFIGURATION,), (sig.INFORMATION_DISCLOSURE,)),
+            "КИИ.ИАФ": ("КИИ.ИАФ-передача", (sig.WEAK_CREDENTIALS,), (sig.INSECURE_PROTOCOL,)),
+            "КИИ.КАНАЛЫ": ("КИИ.КАНАЛЫ-протокол", (sig.WEAK_CRYPTOGRAPHY,), (sig.INSECURE_PROTOCOL,)),
+        },
+        "gost-r-57580.1-2017": {
+            "ЗВС.1": ("ЗВС.1-протокол", (sig.WEAK_CRYPTOGRAPHY,), (sig.INSECURE_PROTOCOL,)),
+            "ЦЗИ.4": ("ЦЗИ.4-эксплуатация", (sig.WEAK_CREDENTIALS,), (sig.KNOWN_EXPLOITED,)),
+            "ЦЗИ.6": ("ЦЗИ.6-эксплуатация", (sig.UNPATCHED_CVE,), (sig.KNOWN_EXPLOITED,)),
+            "ЦЗИ.7": ("ЦЗИ.7-раскрытие", (sig.MISCONFIGURATION,), (sig.INFORMATION_DISCLOSURE,)),
+        },
+    }
+    for framework_id, rows in splits.items():
+        framework = catalog.get_framework(framework_id)
+        assert framework is not None, framework_id
+        by_id = {control.control_id: control for control in framework.controls}
+        for parent_id, (tail_id, parent_signals, tail_signals) in rows.items():
+            parent, tail = by_id[parent_id], by_id[tail_id]
+            # The parent lost the taken signals and kept its own; the tail
+            # carries exactly the taken ones — no any-of left between them.
+            assert parent.signals == parent_signals, (framework_id, parent_id)
+            assert tail.signals == tail_signals, (framework_id, tail_id)
+            assert not set(parent.signals) & set(tail.signals)
+            # Floors and source requirements are copied, never weakened.
+            assert tail.severity_floor == parent.severity_floor
+            assert tail.requires == parent.requires
+        # A split parent must not end up with no signals of its own.
+        assert all(control.all_signals for control in framework.controls)
+    # The two-inventory-gaps splits: КИИ.ИНВ and ИУ.1 each give two tails.
+    for framework_id, parent_id, tails in (
+        ("fz-187", "КИИ.ИНВ", ("КИИ.ИНВ-владелец", "КИИ.ИНВ-классификация")),
+        ("gost-r-57580.1-2017", "ИУ.1", ("ИУ.1-владелец", "ИУ.1-классификация")),
+    ):
+        framework = catalog.get_framework(framework_id)
+        by_id = {control.control_id: control for control in framework.controls}
+        assert by_id[parent_id].signals == (sig.STALE_ASSET,)
+        assert by_id[tails[0]].signals == (sig.UNOWNED_ASSET,)
+        assert by_id[tails[1]].signals == (sig.UNCLASSIFIED_ASSET,)
+        for tail_id in tails:
+            assert by_id[tail_id].requires == (catalog.SOURCE_ASSETS,)
+            assert by_id[tail_id].citation == by_id[parent_id].citation
+
+
+def test_split_tail_citations_are_normative_points_not_labels():
+    for framework_id in _RU_FRAMEWORKS:
+        framework = catalog.get_framework(framework_id)
+        for control in framework.controls:
+            if "-" not in control.control_id:
+                continue
+            # A label tail inherits the parent's citation; a measure-code tail
+            # keeps the empty citation because its id already is the code.
+            assert "КИИ." not in control.citation, (framework_id, control.control_id)
+            assert control.citation != control.control_id or not control.citation
+    fz = catalog.get_framework("fz-187")
+    by_id = {control.control_id: control for control in fz.controls}
+    # The parent's citation named both ИАФ.4 and ИАФ.7; the split assigns each
+    # its own measure.
+    assert by_id["КИИ.ИАФ"].citation == "№ 239 ИАФ.4"
+    assert by_id["КИИ.ИАФ-передача"].citation == "№ 239 ИАФ.7"
+
+
 # ---------------------------------------------------------------- posture
 
 
@@ -444,7 +524,10 @@ def test_fz187_keeps_the_tenant_clock_off_the_endpoint_inventory():
     endpoint = by_id["КИИ.УКФ"]
     assert endpoint.signals == (sig.UNASSESSABLE_SOFTWARE,)
     assert endpoint.requires == (catalog.SOURCE_ENDPOINT_INVENTORY,)
-    assert sig.INSECURE_PROTOCOL in by_id["КИИ.КАНАЛЫ"].signals
+    assert sig.WEAK_CRYPTOGRAPHY in by_id["КИИ.КАНАЛЫ"].signals
+    # The cleartext half of the channel reading is the split tail's, not the
+    # parent's: one observable statement per control.
+    assert by_id["КИИ.КАНАЛЫ-протокол"].signals == (sig.INSECURE_PROTOCOL,)
     assert "unencrypted" not in by_id["КИИ.СЕТЬ"].rationale
     # КИИ.* is a catalogue label. The report cites the measure, not the label.
     assert by_id["КИИ.УЯЗ"].citation == "№ 239 АУД.2"
@@ -589,3 +672,76 @@ def test_api_serves_a_cyrillic_control_id(tmp_path, monkeypatch):
     assert detail.status_code == 200
     assert detail.json()["control_id"] == "АУД.2"
     assert detail.json()["framework_id"] == "fstec-239"
+
+
+def test_a_failed_control_carries_the_recommendation_of_the_signal_that_failed_it(tmp_path):
+    settings, tenant_id = _seed(tmp_path)
+    posture = compliance.assess(settings, framework_id="fstec-117", tenant_id=tenant_id)
+    by_id = {entry["control_id"]: entry for entry in posture["controls"]}
+
+    # КУ fails on the critical CVE: the text is the unpatched-CVE one, and no
+    # other signal's text leaks in.
+    failed = by_id["КУ"]
+    assert failed["status"] == compliance.FAILED
+    assert failed["recommendation"] == catalog.SIGNAL_RECOMMENDATIONS[sig.UNPATCHED_CVE]
+    assert catalog.SIGNAL_RECOMMENDATIONS[sig.KNOWN_EXPLOITED] not in failed["recommendation"]
+    # The split tails fail independently: the CVE does not paint the KEV
+    # control, and each channel control carries only its own signal's text.
+    assert by_id["КУ-эксплуатация"]["status"] == compliance.PASSED
+    assert by_id["КУ-эксплуатация"]["recommendation"] == ""
+    assert by_id["ЗКС.1"]["status"] == compliance.FAILED
+    assert by_id["ЗКС.1"]["recommendation"] == (
+        catalog.SIGNAL_RECOMMENDATIONS[sig.WEAK_CRYPTOGRAPHY]
+    )
+    assert by_id["ЗКС.1-протокол"]["status"] == compliance.FAILED
+    # The telnet finding also raises exposed_admin_service, but that signal is
+    # not this control's: the recommendation names only what failed it.
+    assert by_id["ЗКС.1-протокол"]["recommendation"] == (
+        catalog.SIGNAL_RECOMMENDATIONS[sig.INSECURE_PROTOCOL]
+    )
+    # Passed and not-assessed controls carry the empty string, not a
+    # «не требуется» placeholder.
+    for entry in posture["controls"]:
+        if entry["status"] in (compliance.PASSED, compliance.NOT_ASSESSED):
+            assert entry["recommendation"] == ""
+    # The recommendation never reads as a conformity attestation.
+    for entry in posture["controls"]:
+        text = entry["recommendation"]
+        assert "соответству" not in text and "187-ФЗ" not in text and "ГОСТ" not in text
+
+
+def test_an_empty_estate_scores_nothing_and_recommends_nothing(tmp_path, monkeypatch):
+    from api.services import tenants as tenants_service
+
+    configured_client(tmp_path, monkeypatch)
+    settings = make_settings(tmp_path)
+    posture = compliance.assess(
+        settings, framework_id="fz-187", tenant_id=tenants_service.DEFAULT_TENANT_ID
+    )
+    assert posture["coverage_score"] is None
+    assert posture["coverage_score"] != 100
+    assert all(
+        entry["status"] == compliance.NOT_ASSESSED and entry["recommendation"] == ""
+        for entry in posture["controls"]
+    )
+
+
+def test_the_api_returns_the_recommendation_field(tmp_path, monkeypatch):
+    client = configured_client(tmp_path, monkeypatch)
+    _seed(tmp_path)
+    viewer = auth_headers(client, "viewer")
+
+    posture = client.get("/api/compliance/fstec-117", headers=viewer)
+    assert posture.status_code == 200
+    by_id = {entry["control_id"]: entry for entry in posture.json()["controls"]}
+    assert by_id["КУ"]["status"] == "failed"
+    assert by_id["КУ"]["recommendation"] == catalog.SIGNAL_RECOMMENDATIONS[sig.UNPATCHED_CVE]
+    assert by_id["КУ-сроки"]["recommendation"] == ""
+
+    detail = client.get("/api/compliance/fstec-117/controls/КУ", headers=viewer)
+    assert detail.status_code == 200
+    assert detail.json()["recommendation"] == catalog.SIGNAL_RECOMMENDATIONS[sig.UNPATCHED_CVE]
+    # PCI gets the field too, empty while its catalogue has no map.
+    pci = client.get("/api/compliance/pci-dss-4.0", headers=viewer)
+    assert pci.status_code == 200
+    assert all("recommendation" in entry for entry in pci.json()["controls"])

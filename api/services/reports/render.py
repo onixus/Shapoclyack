@@ -67,6 +67,38 @@ _NO_SOURCE_NOTE = (
     "A control stays in this count until the tenant has the findings, asset "
     "registry or endpoint inventory that control is wired to."
 )
+# Same meaning, Russian wording, for the Russian catalogues: «не оценено» is
+# not «соответствует» and not a regulator verdict.
+_RU_NO_SOURCE_NOTE = (
+    "«Не оценено» — это не вердикт регулятора и не «соответствует». Пункт "
+    "остаётся в этом счёте, пока у организации нет находок, реестра активов "
+    "или инвентаря конечных точек, к которым привязан пункт."
+)
+
+
+def _is_ru_framework(framework: dict[str, Any]) -> bool:
+    from api.services.compliance import frameworks as catalog
+
+    return str(framework.get("framework_id") or "") in catalog.RU_FRAMEWORK_IDS
+
+
+def _status_label(framework: dict[str, Any], status: Any) -> str:
+    labels = spreadsheet.RU_STATUS_LABELS if _is_ru_framework(framework) else _STATUS_LABELS
+    return labels.get(str(status), str(status))
+
+
+def _control_headers(framework: dict[str, Any]) -> list[str]:
+    if _is_ru_framework(framework):
+        return ["Пункт", "Название", "Статус", "Несоответствий", "Рекомендация"]
+    return ["Normative ref", "Title", "Status", "Failing", "Recommendation"]
+
+
+def _score_label(framework: dict[str, Any]) -> str:
+    # The caption names what the number is: the share of *assessed* controls
+    # that pass — never «соответствие» with the document.
+    if _is_ru_framework(framework):
+        return "Доля оценённых пунктов, которые прошли"
+    return "Assessed controls passing"
 
 
 def _safe(text: object) -> str:
@@ -495,18 +527,23 @@ def render_pdf(body: dict[str, Any]) -> bytes:
 
     if "compliance" in sections:
         for framework in body.get("compliance") or []:
+            ru = _is_ru_framework(framework)
             _title(pdf, f"{framework.get('name')} {framework.get('version')}")
             score = framework.get("coverage_score")
             _kv(
                 pdf,
-                "Assessed controls passing",
+                _score_label(framework),
                 f"{framework.get('controls_passed', 0)}/{framework.get('controls_assessed', 0)}"
                 + (f" ({score}%)" if score is not None else ""),
             )
-            _kv(pdf, "No source data", framework.get("controls_not_assessed", 0))
+            _kv(
+                pdf,
+                "Не оценено" if ru else "No source data",
+                framework.get("controls_not_assessed", 0),
+            )
             pdf.set_font(pdf.font_family, "I", 8)
             pdf.set_text_color(100, 116, 139)
-            pdf.multi_cell(width, 4.5, pdf.txt(_NO_SOURCE_NOTE))
+            pdf.multi_cell(width, 4.5, pdf.txt(_RU_NO_SOURCE_NOTE if ru else _NO_SOURCE_NOTE))
             pdf.ln(1)
             pdf.set_font(pdf.font_family, "I", 8)
             pdf.set_text_color(100, 116, 139)
@@ -516,17 +553,18 @@ def render_pdf(body: dict[str, Any]) -> bytes:
             if controls:
                 _table(
                     pdf,
-                    ["Normative ref", "Title", "Status", "Failing"],
+                    _control_headers(framework),
                     [
                         [
                             spreadsheet.control_ref(control),
                             str(control.get("title")),
-                            _STATUS_LABELS.get(str(control.get("status")), str(control.get("status"))),
+                            _status_label(framework, control.get("status")),
                             str(control.get("failing_count", 0)),
+                            str(control.get("recommendation") or ""),
                         ]
                         for control in controls
                     ],
-                    [width * 0.14, width * 0.54, width * 0.18, width * 0.14],
+                    [width * 0.12, width * 0.40, width * 0.14, width * 0.08, width * 0.26],
                 )
 
     return bytes(pdf.output())
@@ -690,22 +728,26 @@ def render_html(body: dict[str, Any]) -> str:
         )
     if "compliance" in sections:
         for framework in body.get("compliance") or []:
+            ru = _is_ru_framework(framework)
             score = framework.get("coverage_score")
             block = [
                 f"<h2>{html.escape(str(framework.get('name')))} "
                 f"{html.escape(str(framework.get('version')))}</h2>",
-                f"<p class=note>{html.escape(_NO_SOURCE_NOTE)}</p>"
+                f"<p class=note>{html.escape(_RU_NO_SOURCE_NOTE if ru else _NO_SOURCE_NOTE)}</p>"
                 f"<p class=note>{html.escape(str(framework.get('scope_note') or ''))}</p>",
                 "<table>"
                 + _rows(
                     [
                         (
-                            "Assessed controls passing",
+                            _score_label(framework),
                             f"{framework.get('controls_passed', 0)}/"
                             f"{framework.get('controls_assessed', 0)}"
                             + (f" ({score}%)" if score is not None else ""),
                         ),
-                        ("No source data", framework.get("controls_not_assessed", 0)),
+                        (
+                            "Не оценено" if ru else "No source data",
+                            framework.get("controls_not_assessed", 0),
+                        ),
                     ]
                 )
                 + "</table>",
@@ -714,23 +756,20 @@ def render_html(body: dict[str, Any]) -> str:
             if controls:
                 rows = "".join(
                     "<tr><td>{cid}</td><td>{title}</td><td class='{cls}'>{status}</td>"
-                    "<td>{failing}</td></tr>".format(
+                    "<td>{failing}</td><td>{recommendation}</td></tr>".format(
                         cid=html.escape(spreadsheet.control_ref(control)),
                         title=html.escape(str(control.get("title"))),
                         cls=html.escape(str(control.get("status"))),
-                        status=html.escape(
-                            _STATUS_LABELS.get(
-                                str(control.get("status")), str(control.get("status"))
-                            )
-                        ),
+                        status=html.escape(_status_label(framework, control.get("status"))),
                         failing=int(control.get("failing_count", 0)),
+                        recommendation=html.escape(str(control.get("recommendation") or "")),
                     )
                     for control in controls
                 )
-                block.append(
-                    "<table><tr><th>Normative ref</th><th>Title</th><th>Status</th>"
-                    "<th>Failing</th></tr>" + rows + "</table>"
+                heads = "".join(
+                    f"<th>{html.escape(name)}</th>" for name in _control_headers(framework)
                 )
+                block.append("<table><tr>" + heads + "</tr>" + rows + "</table>")
             parts.append("".join(block))
 
     footer = html.escape(str(brand.get("footer_text") or "Confidential"))

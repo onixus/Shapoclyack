@@ -148,13 +148,27 @@ def _seed_controls(tmp_path: Path) -> None:
 
 
 def _pdf_streams(out: bytes) -> list[bytes]:
+    """Page streams by ``/Length``, not by the next ``endstream`` marker.
+
+    A compressed stream can contain the bytes ``endstream``. Cutting there
+    yields a fragment that does not decompress, and the assertion then misses
+    text that is in the file.
+    """
     streams = []
-    for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", out, re.DOTALL):
-        raw = match.group(1)
-        try:
-            streams.append(zlib.decompress(raw))
-        except zlib.error:
-            streams.append(raw)
+    for match in re.finditer(rb"stream\r?\n", out):
+        head = out[max(0, match.start() - 120) : match.start()]
+        length = re.search(rb"/Length\s+(\d+)", head)
+        if length is None:
+            continue
+        raw = out[match.end() : match.end() + int(length.group(1))]
+        decoded = raw
+        for window_bits in (zlib.MAX_WBITS, -15):
+            try:
+                decoded = zlib.decompress(raw, window_bits)
+                break
+            except zlib.error:
+                continue
+        streams.append(decoded)
     return streams
 
 
@@ -292,7 +306,8 @@ def test_summary_pdf_still_renders_without_a_unicode_face(tmp_path: Path, monkey
     assert data.startswith(b"%PDF")
     assert b"DejaVu" not in data
     replaced = "DNS структура".encode("latin-1", errors="replace")
-    assert any(replaced in stream for stream in _pdf_streams(data))
+    assert replaced in data or any(replaced in stream for stream in _pdf_streams(data))
+    assert "структура".encode() not in data
 
 
 def test_a_truncated_unicode_face_does_not_fail_summary_pdf(tmp_path: Path, monkeypatch):

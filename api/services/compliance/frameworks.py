@@ -82,6 +82,10 @@ class Control:
     # catalogue label rather than a code in the document. Empty means
     # ``control_id`` is already that code. Reports print this, not the label.
     citation: str = ""
+    # Optional free-text override for the failed-state remediation. Empty means
+    # the shared per-signal map (``SIGNAL_RECOMMENDATIONS``) supplies the text,
+    # so a custom catalogue gets a recommendation without importing one.
+    recommendation: str = ""
 
     def __post_init__(self) -> None:
         unknown = sorted(set(self.all_signals) - set(sig.SIGNALS))
@@ -432,23 +436,38 @@ _FSTEC_117 = Framework(
             control_id="КК",
             citation="п. 3.2 № 117",
             title="Контроль конфигураций информационных систем (п. 3.2)",
-            signals=(sig.MISCONFIGURATION, sig.INSECURE_PROTOCOL),
+            signals=(sig.MISCONFIGURATION,),
             rationale=(
-                "Insecure configuration and legacy protocols observed on live services are "
-                "departures from the configuration standard the measure requires."
+                "На наблюдаемых сервисах есть небезопасная настройка. Это отступление от эталона конфигурации, которого требует мера."
+            ),
+        ),
+        Control(
+            control_id="КК-протоколы",
+            citation="п. 3.2 № 117",
+            title="Запрещённые и устаревшие протоколы на наблюдаемых сервисах (п. 3.2)",
+            signals=(sig.INSECURE_PROTOCOL,),
+            rationale=(
+                "На наблюдаемых сервисах есть открытый или устаревший протокол. Это отступление от эталона конфигурации, которого требует мера."
             ),
         ),
         Control(
             control_id="КУ",
             citation="п. 3.3 № 117",
             title="Управление уязвимостями (п. 3.3)",
-            signals=(sig.UNPATCHED_CVE, sig.KNOWN_EXPLOITED),
+            signals=(sig.UNPATCHED_CVE,),
             severity_floor="high",
             rationale=(
-                "Open critical and high CVEs, and anything on the CISA KEV catalogue: the "
-                "measure is identification and remediation, and an open high-criticality "
-                "vulnerability is the remediation half not done. The same reading as "
-                "21 АНЗ.1 and 239 АУД.2; the windows are КУ-сроки."
+                "Открыты критичные и высокие CVE. Мера требует не только найти уязвимость, но и устранить её. Сроки смотрит отдельный пункт КУ-сроки. Та же оценка, что у АНЗ.1 приказа № 21 и АУД.2 приказа № 239."
+            ),
+        ),
+        Control(
+            control_id="КУ-эксплуатация",
+            citation="п. 3.3 № 117",
+            title="Устранение известных эксплуатируемых уязвимостей (п. 3.3)",
+            signals=(sig.KNOWN_EXPLOITED,),
+            severity_floor="high",
+            rationale=(
+                "Находка есть в каталоге известной эксплуатации (CISA KEV) и всё ещё открыта. Устранение по этой мере не сделано."
             ),
         ),
         Control(
@@ -457,9 +476,7 @@ _FSTEC_117 = Framework(
             title="Сроки устранения уязвимостей по уровню критичности (п. 3.3)",
             signals=(sig.OVERDUE_FSTEC_WINDOW,),
             rationale=(
-                "An open finding older than the FSTEC window for its level (24 h critical, "
-                "7 d high, 4 w medium, 4 m low). Measured on the regulator's clock, not the "
-                "tenant's SLA."
+                "Находка открыта дольше окна ФСТЭК для её серьёзности: 24 часа для критичной, 7 суток для высокой, 4 недели для средней, 4 месяца для низкой. Считаются часы регулятора, не срок организации."
             ),
         ),
         Control(
@@ -468,9 +485,7 @@ _FSTEC_117 = Framework(
             title="Управление обновлениями (п. 3.4)",
             signals=(sig.OVERDUE_REMEDIATION,),
             rationale=(
-                "A finding past the deadline the operator's own regulation sets. The measure "
-                "leaves the update window to the operator's internal regulation, which is "
-                "what the tenant's SLA policy is."
+                "Находка просрочена по сроку, который задала сама организация. Мера оставляет окно обновления внутреннему регламенту — это политика сроков тенанта."
             ),
         ),
         Control(
@@ -480,9 +495,7 @@ _FSTEC_117 = Framework(
             signals=(sig.UNCLASSIFIED_ASSET,),
             requires=(SOURCE_ASSETS,),
             rationale=(
-                "The measure starts with a list of restricted information and the systems "
-                "that hold it; an asset with neither an environment nor a data "
-                "classification is one nobody has placed on or off that list."
+                "Мера начинается с перечня сведений ограниченного доступа и систем, где они есть. У актива нет ни среды, ни класса данных: его нельзя ни включить в перечень, ни обоснованно исключить."
             ),
         ),
         Control(
@@ -492,23 +505,21 @@ _FSTEC_117 = Framework(
             signals=(sig.STALE_ASSET,),
             requires=(SOURCE_ASSETS,),
             rationale=(
-                "An asset the registry carries but no recent scan has observed is outside "
-                "the periodic control the measure requires."
+                "Актив есть в реестре, но недавний прогон его не видел. Периодический контроль по этой мере его не покрывает."
             ),
         ),
         Control(
             control_id="ИАФ.3",
             title="Аутентификация пользователей",
             signals=(sig.WEAK_CREDENTIALS,),
-            rationale="Services accepting default, anonymous or absent authentication.",
+            rationale="Сервис принимает учётные данные по умолчанию, анонимный или беспарольный вход.",
         ),
         Control(
             control_id="МСЭ.3",
             title="Контроль сетевого доступа и фильтрация трафика",
             combinations=(_ADMIN_FROM_UNTRUSTED, _CLEARTEXT_FROM_UNTRUSTED),
             rationale=(
-                "An administrative or cleartext service observed as internet-facing is "
-                "traffic the boundary filter permits and the measure does not."
+                "Административный или открытый сервис наблюдался как доступный из интернета. Фильтр границы такой трафик пропускает, мера — нет."
             ),
         ),
         Control(
@@ -516,15 +527,22 @@ _FSTEC_117 = Framework(
             title="Маскирование системы",
             signals=(sig.INFORMATION_DISCLOSURE,),
             rationale=(
-                "Version, banner and diagnostic disclosure is exactly the configuration "
-                "detail the measure requires to be hidden from an external observer."
+                "На сервисе видны версия, баннер или диагностическая страница. Мера требует скрыть это от внешнего наблюдателя."
             ),
         ),
         Control(
             control_id="ЗКС.1",
             title="Защита данных при передаче по каналам связи",
-            signals=(sig.WEAK_CRYPTOGRAPHY, sig.INSECURE_PROTOCOL),
-            rationale="Deprecated TLS, weak ciphers, invalid certificates and cleartext services.",
+            signals=(sig.WEAK_CRYPTOGRAPHY,),
+            rationale=(
+            "На сервисе устаревший TLS, слабый шифр или сертификат, который сканер пометил недействительным."
+            ),
+        ),
+        Control(
+            control_id="ЗКС.1-протокол",
+            title="Открытые и устаревшие протоколы при передаче данных по каналам связи",
+            signals=(sig.INSECURE_PROTOCOL,),
+            rationale="На сервисе открытый или устаревший протокол.",
         ),
         Control(
             control_id="ЗКУ.2",
@@ -532,8 +550,7 @@ _FSTEC_117 = Framework(
             signals=(sig.UNASSESSABLE_SOFTWARE,),
             requires=(SOURCE_ENDPOINT_INVENTORY,),
             rationale=(
-                "Installed packages the advisory matcher could not resolve are software on "
-                "an endpoint whose provenance and state cannot be vouched for."
+                "Сопоставитель не смог оценить установленные пакеты. По составу ПО конечной точки нельзя подтвердить целостность."
             ),
         ),
     ),
@@ -559,23 +576,23 @@ _FSTEC_21 = Framework(
             title="Управление средствами аутентификации",
             signals=(sig.WEAK_CREDENTIALS,),
             rationale=(
-                "A default or absent password is an authenticator that was never "
-                "initialised, which is the measure's own subject."
+                "Пароль по умолчанию или отсутствующий пароль — аутентификатор, который так и не задали. Именно это смотрит мера."
             ),
         ),
         Control(
             control_id="УПД.3",
             title="Управление информационными потоками между устройствами и сегментами",
             combinations=(_ADMIN_FROM_UNTRUSTED,),
-            rationale="Administrative or database services reachable from an untrusted network.",
+            rationale=(
+            "Административный или СУБД-порт доступен из сети, которую наблюдение пометило как недоверенную."
+            ),
         ),
         Control(
             control_id="УПД.13",
             title="Реализация защищённого удалённого доступа через внешние сети",
             combinations=(_CLEARTEXT_FROM_UNTRUSTED, _WEAK_AUTH_FROM_UNTRUSTED),
             rationale=(
-                "A cleartext or weakly authenticated service observed as internet-facing is "
-                "remote access that is not protected."
+                "Сервис с открытым протоколом или слабой аутентификацией наблюдался как доступный из интернета. Удалённый доступ не защищён."
             ),
         ),
         Control(
@@ -584,18 +601,25 @@ _FSTEC_21 = Framework(
             signals=(sig.UNASSESSABLE_SOFTWARE,),
             requires=(SOURCE_ENDPOINT_INVENTORY,),
             rationale=(
-                "Installed packages the matcher could not resolve to an ecosystem cannot be "
-                "shown to be on the permitted list."
+                "Сопоставитель не смог отнести пакет к известной экосистеме. Нельзя показать, что ПО входит в разрешённый перечень."
             ),
         ),
         Control(
             control_id="АНЗ.1",
             title="Выявление, анализ и оперативное устранение уязвимостей",
-            signals=(sig.UNPATCHED_CVE, sig.KNOWN_EXPLOITED),
+            signals=(sig.UNPATCHED_CVE,),
             severity_floor="high",
             rationale=(
-                "Open critical and high CVEs, and anything on the CISA KEV catalogue: the "
-                "same reading of «известные уязвимости» as 117 КУ and 239 АУД.2."
+                "Открыты критичные и высокие CVE. Та же оценка «известных уязвимостей», что у КУ приказа № 117 и АУД.2 приказа № 239."
+            ),
+        ),
+        Control(
+            control_id="АНЗ.1-эксплуатация",
+            title="Оперативное устранение известных эксплуатируемых уязвимостей",
+            signals=(sig.KNOWN_EXPLOITED,),
+            severity_floor="high",
+            rationale=(
+                "Находка есть в каталоге известной эксплуатации (CISA KEV) и всё ещё открыта. Устранение по этой мере не сделано."
             ),
         ),
         Control(
@@ -603,15 +627,14 @@ _FSTEC_21 = Framework(
             title="Контроль установки обновлений программного обеспечения",
             signals=(sig.OVERDUE_REMEDIATION, sig.OVERDUE_FSTEC_WINDOW),
             rationale=(
-                "A finding past the operator's own deadline or past the FSTEC window for "
-                "its level: an update not installed on either clock."
+                "Находка просрочена либо по сроку организации, либо по окну ФСТЭК для её серьёзности. Обновление не установлено ни по одним из этих часов."
             ),
         ),
         Control(
             control_id="АНЗ.3",
             title="Контроль параметров настройки и правильности функционирования ПО и СЗИ",
             signals=(sig.MISCONFIGURATION,),
-            rationale="Insecure configuration observed on live services.",
+            rationale="На наблюдаемых сервисах есть небезопасная настройка.",
         ),
         Control(
             control_id="АНЗ.4",
@@ -619,28 +642,34 @@ _FSTEC_21 = Framework(
             signals=(sig.STALE_ASSET,),
             requires=(SOURCE_ASSETS,),
             rationale=(
-                "Assets no longer observed by a scan but still carried are a composition "
-                "that is not under control. The software half is ОПС.3, which needs the "
-                "endpoint inventory this control does not."
+                "Актив всё ещё в реестре, но прогон его больше не видит. Состав средств не под контролем. Программная половина — ОПС.3, ей нужен инвентарь конечных точек, этот пункт его не требует."
             ),
         ),
         Control(
             control_id="АНЗ.5",
             title="Контроль правил генерации и смены паролей, учётных записей и полномочий",
             signals=(sig.WEAK_CREDENTIALS,),
-            rationale="Default, shared or absent credentials accepted by an observed service.",
+            rationale="Сервис принимает учётные данные по умолчанию, общие или отсутствующие.",
         ),
         Control(
             control_id="ЗИС.3",
             title="Защита информации при передаче по каналам связи за пределы контролируемой зоны",
-            signals=(sig.WEAK_CRYPTOGRAPHY, sig.INSECURE_PROTOCOL),
-            rationale="Deprecated TLS, weak ciphers, invalid certificates and cleartext services.",
+            signals=(sig.WEAK_CRYPTOGRAPHY,),
+            rationale=(
+            "На сервисе устаревший TLS, слабый шифр или сертификат, который сканер пометил недействительным."
+            ),
+        ),
+        Control(
+            control_id="ЗИС.3-протокол",
+            title="Открытые и устаревшие протоколы при передаче информации за пределы контролируемой зоны",
+            signals=(sig.INSECURE_PROTOCOL,),
+            rationale="На сервисе открытый или устаревший протокол.",
         ),
         Control(
             control_id="ЗИС.17",
             title="Сегментирование информационной системы и защита периметров сегментов",
             combinations=(_ADMIN_FROM_UNTRUSTED,),
-            rationale="Management and datastore interfaces reachable across the perimeter.",
+            rationale="Интерфейс управления или СУБД доступен через периметр.",
         ),
     ),
 )
@@ -662,22 +691,37 @@ _FSTEC_239 = Framework(
         Control(
             control_id="АУД.1",
             title="Инвентаризация информационных ресурсов",
-            signals=(sig.STALE_ASSET, sig.UNCLASSIFIED_ASSET),
+            signals=(sig.STALE_ASSET,),
             requires=(SOURCE_ASSETS,),
             rationale=(
-                "Assets carried without classification or without recent observation are "
-                "not an inventory that can be said to be maintained."
+                "Актив есть в реестре, но недавний прогон его не видел. Такой учёт нельзя считать поддерживаемым."
+            ),
+        ),
+        Control(
+            control_id="АУД.1-классификация",
+            title="Классификация учитываемых информационных ресурсов",
+            signals=(sig.UNCLASSIFIED_ASSET,),
+            requires=(SOURCE_ASSETS,),
+            rationale=(
+                "У актива нет ни среды, ни класса данных. Его нельзя ни поставить на учёт, ни обоснованно снять."
             ),
         ),
         Control(
             control_id="АУД.2",
             title="Анализ уязвимостей и их устранение",
-            signals=(sig.UNPATCHED_CVE, sig.KNOWN_EXPLOITED),
+            signals=(sig.UNPATCHED_CVE,),
             severity_floor="high",
             rationale=(
-                "Open critical and high CVEs, and anything on the CISA KEV catalogue: the "
-                "same reading of «известные уязвимости» as 117 КУ and 21 АНЗ.1. The "
-                "measure is remediation, not the existence of a scan."
+                "Открыты критичные и высокие CVE. Та же оценка «известных уязвимостей», что у КУ приказа № 117 и АНЗ.1 приказа № 21. Мера требует устранения, а не только факта сканирования."
+            ),
+        ),
+        Control(
+            control_id="АУД.2-эксплуатация",
+            title="Устранение известных эксплуатируемых уязвимостей",
+            signals=(sig.KNOWN_EXPLOITED,),
+            severity_floor="high",
+            rationale=(
+                "Находка есть в каталоге известной эксплуатации (CISA KEV) и всё ещё открыта. Устранение по этой мере не сделано."
             ),
         ),
         Control(
@@ -685,8 +729,7 @@ _FSTEC_239 = Framework(
             title="Установка обновлений программного обеспечения",
             signals=(sig.OVERDUE_REMEDIATION, sig.OVERDUE_FSTEC_WINDOW),
             rationale=(
-                "A finding past the subject's own deadline or past the FSTEC window for "
-                "its level: an update not installed on either clock."
+                "Находка просрочена либо по сроку субъекта, либо по окну ФСТЭК для её серьёзности. Обновление не установлено ни по одним из этих часов."
             ),
         ),
         Control(
@@ -694,46 +737,57 @@ _FSTEC_239 = Framework(
             title="Установка только разрешённого к использованию программного обеспечения",
             signals=(sig.UNASSESSABLE_SOFTWARE,),
             requires=(SOURCE_ENDPOINT_INVENTORY,),
-            rationale="Installed software the advisory matcher could not assess.",
+            rationale="Сопоставитель не смог оценить установленное ПО.",
         ),
         Control(
             control_id="ИАФ.4",
             title="Управление средствами аутентификации",
             signals=(sig.WEAK_CREDENTIALS,),
-            rationale="Default, anonymous or absent authentication observed on a service.",
+            rationale="На сервисе наблюдаются учётные данные по умолчанию, анонимный или беспарольный вход.",
         ),
         Control(
             control_id="ИАФ.7",
             title="Защита аутентификационной информации при передаче",
             signals=(sig.INSECURE_PROTOCOL,),
             rationale=(
-                "Telnet, FTP and unencrypted management carry credentials in cleartext, "
-                "which is the transmission the measure protects."
+                "Telnet, FTP и незашифрованное управление передают учётные данные открытым текстом. Мера защищает именно эту передачу."
             ),
         ),
         Control(
             control_id="УПД.13",
             title="Реализация защищённого удалённого доступа",
             combinations=(_CLEARTEXT_FROM_UNTRUSTED, _WEAK_AUTH_FROM_UNTRUSTED),
-            rationale="Cleartext or weakly authenticated services observed as internet-facing.",
+            rationale=(
+            "Сервис с открытым протоколом или слабой аутентификацией наблюдался как доступный из интернета."
+            ),
         ),
         Control(
             control_id="ЗИС.2",
             title="Защита периметра информационной (автоматизированной) системы",
             combinations=(_ADMIN_FROM_UNTRUSTED,),
-            rationale="Administrative or database services reachable from an untrusted network.",
+            rationale=(
+            "Административный или СУБД-порт доступен из сети, которую наблюдение пометило как недоверенную."
+            ),
         ),
         Control(
             control_id="ЗИС.8",
             title="Сокрытие архитектуры и конфигурации системы",
             signals=(sig.INFORMATION_DISCLOSURE,),
-            rationale="Web services disclosing version, configuration or diagnostic detail.",
+            rationale="Веб-сервис раскрывает версию, конфигурацию или диагностические сведения.",
         ),
         Control(
             control_id="ЗИС.19",
             title="Защита информации при её передаче по каналам связи",
-            signals=(sig.WEAK_CRYPTOGRAPHY, sig.INSECURE_PROTOCOL),
-            rationale="Deprecated TLS, weak ciphers, invalid certificates and cleartext services.",
+            signals=(sig.WEAK_CRYPTOGRAPHY,),
+            rationale=(
+            "На сервисе устаревший TLS, слабый шифр или сертификат, который сканер пометил недействительным."
+            ),
+        ),
+        Control(
+            control_id="ЗИС.19-протокол",
+            title="Открытые и устаревшие протоколы при передаче информации по каналам связи",
+            signals=(sig.INSECURE_PROTOCOL,),
+            rationale="На сервисе открытый или устаревший протокол.",
         ),
     ),
 )
@@ -761,22 +815,50 @@ _FZ_187 = Framework(
             control_id="КИИ.ИНВ",
             citation="№ 235 п. 3.2",
             title="Учёт информационных ресурсов объектов КИИ (п. 3.2 № 235)",
-            signals=(sig.STALE_ASSET, sig.UNCLASSIFIED_ASSET, sig.UNOWNED_ASSET),
+            signals=(sig.STALE_ASSET,),
             requires=(SOURCE_ASSETS,),
             rationale=(
-                "An unclassified, unowned or stale asset is missing from the subject's "
-                "resource register. Significance categorisation is outside this control."
+                "Актив есть в реестре, но недавний прогон его не видел. В учёте ресурсов субъекта его нет. Категорирование значимости в этот пункт не входит."
+            ),
+        ),
+        Control(
+            control_id="КИИ.ИНВ-владелец",
+            citation="№ 235 п. 3.2",
+            title="Назначение владельцев информационных ресурсов объектов КИИ (п. 3.2 № 235)",
+            signals=(sig.UNOWNED_ASSET,),
+            requires=(SOURCE_ASSETS,),
+            rationale=(
+                "У актива нет владельца. Реестр субъекта не может указать, кто за ресурс отвечает."
+            ),
+        ),
+        Control(
+            control_id="КИИ.ИНВ-классификация",
+            citation="№ 235 п. 3.2",
+            title="Классификация информационных ресурсов объектов КИИ (п. 3.2 № 235)",
+            signals=(sig.UNCLASSIFIED_ASSET,),
+            requires=(SOURCE_ASSETS,),
+            rationale=(
+                "У актива нет ни среды, ни класса данных. Его нельзя ни поставить на учёт, ни обоснованно снять."
             ),
         ),
         Control(
             control_id="КИИ.УЯЗ",
             citation="№ 239 АУД.2",
             title="Анализ и выявление уязвимостей в программно-аппаратных комплексах КИИ (п. 24 № 235, АУД.2 № 239)",
-            signals=(sig.UNPATCHED_CVE, sig.KNOWN_EXPLOITED),
+            signals=(sig.UNPATCHED_CVE,),
             severity_floor="high",
             rationale=(
-                "Open critical or high vulnerabilities or actively exploited flaws on observed CII "
-                "components breach continuous vulnerability assessment requirements."
+                "На наблюдаемых компонентах открыты критичные или высокие уязвимости. Пункт фиксирует это наблюдение, а не соответствие закону."
+            ),
+        ),
+        Control(
+            control_id="КИИ.УЯЗ-эксплуатация",
+            citation="№ 239 АУД.2",
+            title="Устранение известных эксплуатируемых уязвимостей в компонентах КИИ (АУД.2 № 239)",
+            signals=(sig.KNOWN_EXPLOITED,),
+            severity_floor="high",
+            rationale=(
+                "На наблюдаемом компоненте открыта уязвимость из каталога известной эксплуатации. Устранение по этому пункту не сделано."
             ),
         ),
         Control(
@@ -785,8 +867,7 @@ _FZ_187 = Framework(
             title="Соблюдение регламентных сроков устранения уязвимостей (Руководство ФСТЭК России, ОПО.4 № 239)",
             signals=(sig.OVERDUE_FSTEC_WINDOW,),
             rationale=(
-                "Findings open past regulator windows (24h critical, 7d high, 28d medium, 120d low) "
-                "fail the regulator's operational response mandate for critical infrastructure."
+                "Находка открыта дольше окна регулятора: 24 часа для критичной, 7 суток для высокой, 28 суток для средней, 120 суток для низкой."
             ),
         ),
         Control(
@@ -795,9 +876,7 @@ _FZ_187 = Framework(
             title="Управление обновлениями программного обеспечения (ОПО.4 № 239)",
             signals=(sig.OVERDUE_REMEDIATION,),
             rationale=(
-                "A finding past the operator's own remediation deadline. The regulator's "
-                "window is КИИ.СРОКИ; this control reads only the tenant clock and only "
-                "needs findings."
+                "Находка просрочена по сроку, который задал сам оператор. Окно регулятора — отдельный пункт КИИ.СРОКИ. Этот пункт читает только часы организации и только находки."
             ),
         ),
         Control(
@@ -807,28 +886,43 @@ _FZ_187 = Framework(
             signals=(sig.UNASSESSABLE_SOFTWARE,),
             requires=(SOURCE_ENDPOINT_INVENTORY,),
             rationale=(
-                "Installed software the advisory matcher could not assess on an endpoint. "
-                "The control is assessed when an endpoint inventory is present."
+                "Сопоставитель не смог оценить ПО на конечной точке. Пункт оценивается, только если инвентарь конечных точек есть."
             ),
         ),
         Control(
             control_id="КИИ.КОНФ",
             citation="п. 235, УКФ № 239",
             title="Контроль параметров настройки и безопасной конфигурации ПО и СЗИ (п. 235, УКФ № 239)",
-            signals=(sig.MISCONFIGURATION, sig.INFORMATION_DISCLOSURE),
+            signals=(sig.MISCONFIGURATION,),
             rationale=(
-                "Misconfiguration and unnecessary software/banner disclosures provide actionable "
-                "intelligence to threat actors targeting CII."
+                "На наблюдаемом сервисе есть небезопасная настройка. Она видна из результатов сканирования."
+            ),
+        ),
+        Control(
+            control_id="КИИ.КОНФ-раскрытие",
+            citation="п. 235, УКФ № 239",
+            title="Сокрытие избыточного раскрытия сведений о компонентах КИИ (УКФ № 239)",
+            signals=(sig.INFORMATION_DISCLOSURE,),
+            rationale=(
+                "На сервисе видны баннер, версия или диагностическая страница. Мера требует это скрыть."
             ),
         ),
         Control(
             control_id="КИИ.ИАФ",
             citation="№ 239 ИАФ.4",
-            title="Идентификация, аутентификация и защита учётных данных (ИАФ.4, ИАФ.7 № 239)",
-            signals=(sig.WEAK_CREDENTIALS, sig.INSECURE_PROTOCOL),
+            title="Идентификация, аутентификация и защита учётных данных (ИАФ.4 № 239)",
+            signals=(sig.WEAK_CREDENTIALS,),
             rationale=(
-                "Default or weak credentials, or transmission of credentials over unencrypted protocols, "
-                "violate authentication enforcement on CII components."
+                "На компоненте принимаются учётные данные по умолчанию или слабая аутентификация."
+            ),
+        ),
+        Control(
+            control_id="КИИ.ИАФ-передача",
+            citation="№ 239 ИАФ.7",
+            title="Защита аутентификационной информации при передаче по каналам связи (ИАФ.7 № 239)",
+            signals=(sig.INSECURE_PROTOCOL,),
+            rationale=(
+                "Учётные данные передаются по незашифрованному протоколу."
             ),
         ),
         Control(
@@ -837,18 +931,25 @@ _FZ_187 = Framework(
             title="Защита периметра и сегментирование сетей объектов КИИ (ЗИС.2, УПД.3 № 239)",
             combinations=(_ADMIN_FROM_UNTRUSTED,),
             rationale=(
-                "Administrative or database services reachable from an untrusted network "
-                "violate network boundary and segmentation controls."
+                "Административный или СУБД-порт доступен из сети, которую наблюдение пометило как недоверенную."
             ),
         ),
         Control(
             control_id="КИИ.КАНАЛЫ",
             citation="№ 239 ЗИС.19",
             title="Криптографическая защита данных при передаче по каналам связи (ЗИС.19 № 239)",
-            signals=(sig.WEAK_CRYPTOGRAPHY, sig.INSECURE_PROTOCOL),
+            signals=(sig.WEAK_CRYPTOGRAPHY,),
             rationale=(
-                "Deprecated TLS, weak ciphers, invalid certificates and cleartext services "
-                "fail secure communication requirements for CII."
+                "На канале устаревший TLS, слабый шифр или сертификат, который сканер пометил недействительным."
+            ),
+        ),
+        Control(
+            control_id="КИИ.КАНАЛЫ-протокол",
+            citation="№ 239 ЗИС.19",
+            title="Открытые и устаревшие протоколы при передаче данных по каналам связи КИИ (ЗИС.19 № 239)",
+            signals=(sig.INSECURE_PROTOCOL,),
+            rationale=(
+                "На наблюдаемом сервисе открытый или устаревший протокол."
             ),
         ),
         Control(
@@ -857,8 +958,7 @@ _FZ_187 = Framework(
             title="Защищённый удалённый доступ к объектам КИИ (УПД.13 № 239)",
             combinations=(_CLEARTEXT_FROM_UNTRUSTED, _WEAK_AUTH_FROM_UNTRUSTED),
             rationale=(
-                "Internet-facing remote access without robust authentication creates direct "
-                "exposure to intrusion attempts."
+                "Удалённый доступ из интернета наблюдается без стойкой аутентификации."
             ),
         ),
     ),
@@ -881,24 +981,51 @@ _GOST_57580_1 = Framework(
         Control(
             control_id="ИУ.1",
             title="Учёт созданных, используемых и (или) эксплуатируемых ресурсов доступа",
-            signals=(sig.STALE_ASSET, sig.UNOWNED_ASSET, sig.UNCLASSIFIED_ASSET),
+            signals=(sig.STALE_ASSET,),
             requires=(SOURCE_ASSETS,),
             rationale=(
-                "An asset with no owner, no classification or no recent observation is a "
-                "resource the register does not account for."
+                "Актив есть в реестре, но недавний прогон его не видел. Учёт ресурса доступа его не покрывает."
+            ),
+        ),
+        Control(
+            control_id="ИУ.1-владелец",
+            title="Назначение ответственных за учитываемые ресурсы доступа",
+            signals=(sig.UNOWNED_ASSET,),
+            requires=(SOURCE_ASSETS,),
+            rationale=(
+                "У актива нет владельца. Реестр не может указать, кто за ресурс отвечает."
+            ),
+        ),
+        Control(
+            control_id="ИУ.1-классификация",
+            title="Классификация учитываемых ресурсов доступа",
+            signals=(sig.UNCLASSIFIED_ASSET,),
+            requires=(SOURCE_ASSETS,),
+            rationale=(
+                "У актива нет ни среды, ни класса данных. Его нельзя ни поставить на учёт, ни обоснованно снять."
             ),
         ),
         Control(
             control_id="СМЭ.3",
             title="Межсетевое экранирование сегментов контуров безопасности",
             combinations=(_ADMIN_FROM_UNTRUSTED,),
-            rationale="Administrative or database services reachable from an untrusted network.",
+            rationale=(
+            "Административный или СУБД-порт доступен из сети, которую наблюдение пометило как недоверенную."
+            ),
         ),
         Control(
             control_id="ЗВС.1",
             title="Защищённые сетевые протоколы при доступе через неконтролируемые каналы",
-            signals=(sig.WEAK_CRYPTOGRAPHY, sig.INSECURE_PROTOCOL),
-            rationale="Deprecated TLS, weak ciphers, invalid certificates and cleartext services.",
+            signals=(sig.WEAK_CRYPTOGRAPHY,),
+            rationale=(
+            "На сервисе устаревший TLS, слабый шифр или сертификат, который сканер пометил недействительным."
+            ),
+        ),
+        Control(
+            control_id="ЗВС.1-протокол",
+            title="Открытые и устаревшие протоколы при доступе через неконтролируемые каналы",
+            signals=(sig.INSECURE_PROTOCOL,),
+            rationale="На сервисе открытый или устаревший протокол.",
         ),
         Control(
             control_id="ЦЗИ.2",
@@ -906,50 +1033,69 @@ _GOST_57580_1 = Framework(
             combinations=((sig.UNPATCHED_CVE, sig.INTERNET_EXPOSED),),
             severity_floor="high",
             rationale=(
-                "Open critical and high CVEs on services observed as internet-facing. The "
-                "conjunction is the measure's own wording: an internal CVE is not evidence "
-                "about the Internet boundary."
+                "Открыты критичные и высокие CVE на сервисе, который наблюдался как доступный из интернета. Внутренняя CVE этот пункт не роняет: мера говорит о границе с интернетом."
             ),
         ),
         Control(
             control_id="ЦЗИ.4",
             title="Устранение уязвимостей, допускающих несанкционированный логический доступ",
-            signals=(sig.WEAK_CREDENTIALS, sig.KNOWN_EXPLOITED),
+            signals=(sig.WEAK_CREDENTIALS,),
             rationale=(
-                "Default or absent authentication, and vulnerabilities known to be exploited "
-                "for access, still open on the estate."
+                "На контуре всё ещё открыт вход по умолчанию или без аутентификации. Пункт смотрит именно на этот доступ."
+            ),
+        ),
+        Control(
+            control_id="ЦЗИ.4-эксплуатация",
+            title="Устранение известных эксплуатируемых уязвимостей, допускающих логический доступ",
+            signals=(sig.KNOWN_EXPLOITED,),
+            rationale=(
+                "Открыта уязвимость, известная как используемая для получения доступа."
             ),
         ),
         Control(
             control_id="ЦЗИ.5",
             title="Устранение уязвимостей, допускающих несанкционированный удалённый доступ",
             combinations=(_CLEARTEXT_FROM_UNTRUSTED, _WEAK_AUTH_FROM_UNTRUSTED),
-            rationale="Cleartext or weakly authenticated services observed as internet-facing.",
+            rationale=(
+            "Сервис с открытым протоколом или слабой аутентификацией наблюдался как доступный из интернета."
+            ),
         ),
         Control(
             control_id="ЦЗИ.6",
             title="Устранение уязвимостей, допускающих доступ к ресурсам внутренних сетей",
-            signals=(sig.UNPATCHED_CVE, sig.KNOWN_EXPLOITED),
+            signals=(sig.UNPATCHED_CVE,),
             severity_floor="high",
             rationale=(
-                "Open critical and high CVEs and anything on the CISA KEV catalogue, "
-                "wherever on the estate they are reachable from."
+                "Открыты критичные и высокие CVE, откуда бы на контуре они ни были доступны."
+            ),
+        ),
+        Control(
+            control_id="ЦЗИ.6-эксплуатация",
+            title="Устранение известных эксплуатируемых уязвимостей, допускающих доступ к внутренним сетям",
+            signals=(sig.KNOWN_EXPLOITED,),
+            severity_floor="high",
+            rationale=(
+                "Находка есть в каталоге известной эксплуатации, откуда бы на контуре она ни была доступна."
             ),
         ),
         Control(
             control_id="ЦЗИ.7",
             title="Сканирование и анализ параметров настроек серверного и сетевого оборудования",
-            signals=(sig.MISCONFIGURATION, sig.INFORMATION_DISCLOSURE),
-            rationale="Insecure configuration and disclosure observed on live services.",
+            signals=(sig.MISCONFIGURATION,),
+            rationale="На наблюдаемых сервисах есть небезопасная настройка.",
+        ),
+        Control(
+            control_id="ЦЗИ.7-раскрытие",
+            title="Сокрытие избыточного раскрытия сведений о серверном и сетевом оборудовании",
+            signals=(sig.INFORMATION_DISCLOSURE,),
+            rationale="На сервисе видны баннер, версия или диагностическая страница.",
         ),
         Control(
             control_id="ЦЗИ.8",
             title="Оперативное устранение уязвимостей ПО серверного и сетевого оборудования",
             signals=(sig.OVERDUE_REMEDIATION, sig.OVERDUE_FSTEC_WINDOW),
             rationale=(
-                "A finding past the organisation's own deadline or past the FSTEC window for "
-                "its level. «Оперативное» is measured on both clocks; either one missed fails "
-                "the measure."
+                "Находка просрочена либо по сроку организации, либо по окну ФСТЭК для её серьёзности. Достаточно одних просроченных часов."
             ),
         ),
         Control(
@@ -958,13 +1104,84 @@ _GOST_57580_1 = Framework(
             signals=(sig.UNASSESSABLE_SOFTWARE,),
             requires=(SOURCE_ENDPOINT_INVENTORY,),
             rationale=(
-                "Installed packages the advisory matcher could not resolve are workstation "
-                "software whose versions cannot be checked for known vulnerabilities."
+                "Сопоставитель не смог оценить пакеты на рабочей станции. Версии нельзя сверить с известными уязвимостями."
             ),
         ),
     ),
 )
 
+
+#: The catalogues written against Russian regulators. The console and the
+#: report render their statuses and recommendations in Russian for these ids;
+#: PCI / CIS / ISO keep the English labels.
+RU_FRAMEWORK_IDS: frozenset[str] = frozenset(
+    {"fstec-117", "fstec-21", "fstec-239", "fz-187", "gost-r-57580.1-2017"}
+)
+
+#: Remediation text per signal, keyed by the closed vocabulary in
+#: ``signals.py``. A recommendation fixes the *observation* — close the
+#: finding, remove the exposure, fill in the owner — never the «пункт
+#: приказа»: the platform does not certify compliance with any document, so
+#: no entry may read as one. One text serves all five Russian catalogues
+#: because the observation, not the paragraph, is what was remediated.
+SIGNAL_RECOMMENDATIONS: dict[str, str] = {
+    sig.UNPATCHED_CVE: (
+        "Закройте открытую находку с идентификатором CVE или подтвердите ложное "
+        "срабатывание. Пока находка открыта, пункт не проходит."
+    ),
+    sig.KNOWN_EXPLOITED: (
+        "Закройте находку из каталога известной эксплуатации (CISA KEV) или "
+        "подтвердите ложное срабатывание."
+    ),
+    sig.OVERDUE_REMEDIATION: (
+        "Устраните находку до срока, который задан политикой организации, либо "
+        "зафиксируйте принятие риска с согласующим и сроком."
+    ),
+    sig.OVERDUE_FSTEC_WINDOW: (
+        "Устраните находку, вышедшую за окно руководства ФСТЭК (24 ч / 7 сут / "
+        "4 нед / 4 мес по серьёзности находки). Это часы регулятора, не SLA организации."
+    ),
+    sig.INTERNET_EXPOSED: (
+        "Уберите критичную или высокую находку с сервиса, наблюдаемого как "
+        "доступный из интернета, либо снимите наблюдаемую экспозицию, если она ошибочна."
+    ),
+    sig.WEAK_CRYPTOGRAPHY: (
+        "Отключите устаревшие версии TLS, слабые шифры и сертификаты, которые "
+        "сканер пометил недействительными."
+    ),
+    sig.INSECURE_PROTOCOL: (
+        "Отключите открытый или устаревший протокол (Telnet, FTP, SMBv1 и "
+        "аналоги) на наблюдаемом сервисе."
+    ),
+    sig.WEAK_CREDENTIALS: (
+        "Смените учётные данные по умолчанию и закройте анонимный или "
+        "беспарольный вход на наблюдаемом сервисе."
+    ),
+    sig.MISCONFIGURATION: (
+        "Уберите наблюдаемую небезопасную настройку (листинг, отладка, открытая "
+        "панель, отсутствующий заголовок)."
+    ),
+    sig.EXPOSED_ADMIN_SERVICE: (
+        "Закройте административный или СУБД-порт от сети, наблюдаемой как "
+        "недоверенная. Сам по себе открытый порт во внутренней сети пункт не роняет."
+    ),
+    sig.INFORMATION_DISCLOSURE: (
+        "Скройте баннер, версию и диагностические страницы на наблюдаемом сервисе."
+    ),
+    sig.UNOWNED_ASSET: "Назначьте владельца актива в реестре.",
+    sig.UNCLASSIFIED_ASSET: (
+        "Укажите среду или класс данных актива. Без этого актив не попал в "
+        "учитываемый контур."
+    ),
+    sig.STALE_ASSET: (
+        "Подтвердите актив повторным наблюдением или снимите его с учёта, если "
+        "он выведен."
+    ),
+    sig.UNASSESSABLE_SOFTWARE: (
+        "Уточните состав ПО на конечной точке так, чтобы сопоставитель смог его "
+        "оценить, или удалите нераспознанное ПО."
+    ),
+}
 
 FRAMEWORKS: dict[str, Framework] = {
     framework.framework_id: framework
@@ -993,6 +1210,7 @@ def list_frameworks() -> list[dict[str, Any]]:
             "version": framework.version,
             "scope_note": framework.scope_note,
             "control_count": len(framework.controls),
+            "labels": "ru" if framework.framework_id in RU_FRAMEWORK_IDS else "en",
         }
         for framework in FRAMEWORKS.values()
     ]

@@ -40,6 +40,9 @@ _METADATA = ("framework_id", "name", "version", "scope_note")
 _CONTROL = (
     "control_id", "title", "signals", "combinations", "requires",
     "severity_floor", "rationale",
+    # Optional free-text remediation override. The default stays the shared
+    # per-signal map, so imports without it keep working unchanged.
+    "recommendation",
 )
 
 
@@ -128,6 +131,13 @@ def normalize(document: Any) -> dict[str, Any]:
             raise DefinitionError(f"{label}.severity_floor: unknown severity")
         if floor in {"high", "critical"} and inferred - {"findings"}:
             raise DefinitionError(f"{label}.severity_floor: asset/inventory signals have medium severity")
+        # Optional: absent or blank means the per-signal map supplies the text.
+        raw_recommendation = row.get("recommendation")
+        recommendation = (
+            _text(raw_recommendation, f"{label}.recommendation", 2000)
+            if raw_recommendation is not None and str(raw_recommendation).strip()
+            else ""
+        )
         result.append({
             "control_id": control_id,
             "title": _text(row.get("title"), f"{label}.title", 512),
@@ -136,6 +146,7 @@ def normalize(document: Any) -> dict[str, Any]:
             "requires": requires,
             "severity_floor": floor,
             "rationale": _text(row.get("rationale"), f"{label}.rationale", 4000),
+            "recommendation": recommendation,
         })
     normalized = {"schema_version": SCHEMA_VERSION, **metadata, "controls": result}
     if len(canonical_bytes(normalized)) > MAX_BYTES:
