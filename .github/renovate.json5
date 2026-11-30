@@ -95,6 +95,7 @@
       managerFilePatterns: ["/^scripts/install-server\\.py$/"],
       matchStrings: [
         "POSTGRES_IMAGE = \"(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\"",
+        "SCREENSHOT_WORKER_IMAGE = \"(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\"",
       ],
       datasourceTemplate: "docker",
     },

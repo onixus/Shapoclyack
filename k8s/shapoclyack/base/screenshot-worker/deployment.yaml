@@ -35,7 +35,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: screenshot-worker
-          image: ghcr.io/onixus/shapoclyack-screenshot-worker:shapoclyack-0.49-screenshot-worker
+          image: ghcr.io/onixus/shapoclyack-screenshot-worker:shapoclyack-0.51-1129@sha256:2870f875d4b72b8872ce2c0e4cfb6f6cb3c0b25d45b796a9af5ac63fa0da50b8
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "scanner.screenshot_worker"]
           ports:

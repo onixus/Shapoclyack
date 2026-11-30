@@ -75,6 +75,107 @@ def test_prepare_refuses_unrelated_directory_without_delete(tmp_path):
     assert (directory / "keep.txt").read_text() == "stay\n"
 
 
+def test_prepare_enables_screenshots_without_publishing_the_worker(tmp_path, capsys):
+    install = tmp_path / "install"
+    installer.prepare(install, argparse.Namespace(
+        image=installer.DEFAULT_IMAGE,
+        url="https://scan.example.com",
+        port=8080,
+        with_modules=frozenset({"screenshots"}),
+        without_modules=frozenset(),
+    ))
+    config = json.loads((install / "compose.json").read_text())
+    worker = config["services"]["screenshot-worker"]
+    api = config["services"]["api"]
+    assert "@sha256:" in worker["image"]
+    assert "ports" not in worker
+    assert worker["cap_drop"] == ["ALL"]
+    assert "NET_RAW" not in worker
+    token = worker["environment"]["OCTO_SCREENSHOT_WORKER_TOKEN"]
+    assert len(token) >= 32
+    assert token not in capsys.readouterr().out
+    assert api["environment"]["SCREENSHOT_WORKER_URL"] == installer.SCREENSHOT_URL
+    assert api["environment"]["OCTO_SCREENSHOT_WORKER_TOKEN"] == token
+    assert installer.CONFIG_BIND in api["volumes"]
+    assert "config:" not in " ".join(config["volumes"])
+
+
+def test_enable_and_disable_modules_rewrite_compose(tmp_path):
+    install = tmp_path / "install"
+    installer.prepare(install, argparse.Namespace(
+        image=installer.DEFAULT_IMAGE,
+        url="https://scan.example.com",
+        port=8080,
+    ))
+    catalogues = tmp_path / "catalogues"
+    catalogues.mkdir()
+    (catalogues / "bdu-overlay.json").write_text("{}\n")
+    (catalogues / "threats-overlay.json").write_text("{}\n")
+    installer.rewrite_modules(
+        install, enable=frozenset({"bdu", "screenshots"}), disable=frozenset(),
+        bdu_host=catalogues.resolve(),
+    )
+    config = json.loads((install / "compose.json").read_text())
+    assert "screenshot-worker" in config["services"]
+    assert config["services"]["api"]["environment"]["OCTO_BDU_FSTEC_DATABASE"].endswith("bdu-overlay.json")
+    token = config["services"]["screenshot-worker"]["environment"]["OCTO_SCREENSHOT_WORKER_TOKEN"]
+    installer.rewrite_modules(
+        install, enable=frozenset({"screenshots"}), disable=frozenset(), bdu_host=None,
+    )
+    again = json.loads((install / "compose.json").read_text())
+    assert again["services"]["screenshot-worker"]["environment"]["OCTO_SCREENSHOT_WORKER_TOKEN"] == token
+    installer.rewrite_modules(
+        install, enable=frozenset(), disable=frozenset({"bdu", "screenshots"}), bdu_host=None,
+    )
+    off = json.loads((install / "compose.json").read_text())
+    assert "screenshot-worker" not in off["services"]
+    assert "SCREENSHOT_WORKER_URL" not in off["services"]["api"]["environment"]
+    assert "OCTO_BDU_FSTEC_DATABASE" not in off["services"]["api"]["environment"]
+    assert installer.CONFIG_BIND not in off["services"]["api"]["volumes"]
+
+
+def test_reenabling_screenshots_turns_the_copied_stage_back_on(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer, "_own_scanner_config", lambda path: None)
+    install = tmp_path / "install"
+    installer.prepare(install, argparse.Namespace(
+        image=installer.DEFAULT_IMAGE,
+        url="https://scan.example.com",
+        port=8080,
+    ))
+    target = install / "config" / "default.yaml"
+    target.parent.mkdir()
+    target.write_text("fingerprint:\n  enabled: false\nscreenshots:\n  enabled: true\n  note: kept\n")
+    installer.rewrite_modules(
+        install, enable=frozenset(), disable=frozenset({"screenshots"}), bdu_host=None,
+    )
+    installer.disable_screenshot_stage(install)
+    assert "screenshots:\n  enabled: false\n" in target.read_text()
+    installer.rewrite_modules(
+        install, enable=frozenset({"screenshots"}), disable=frozenset(), bdu_host=None,
+    )
+    text = target.read_text()
+    assert "screenshots:\n  enabled: true\n" in text
+    assert "fingerprint:\n  enabled: false\n" in text
+    assert "note: kept" in text
+    # A later start must not leave the stage off just because the file exists.
+    installer.ensure_screenshot_config(install, "unused-image")
+    assert "screenshots:\n  enabled: true\n" in target.read_text()
+
+
+def test_screenshot_flag_patch_touches_only_that_section():
+    text = "fingerprint:\n  enabled: false\nscreenshots:\n  enabled: false\n  concurrency: 4\nnuclei:\n  enabled: true\n"
+    enabled = installer.patch_screenshot_flag(text, True)
+    assert "fingerprint:\n  enabled: false\n" in enabled
+    assert "screenshots:\n  enabled: true\n" in enabled
+    assert "nuclei:\n  enabled: true\n" in enabled
+    assert installer.patch_screenshot_flag(enabled, False) == text
+
+
+def test_unknown_module_is_rejected():
+    with pytest.raises(argparse.ArgumentTypeError, match="unknown module"):
+        installer.module_choice("screenshots,nats")
+
+
 def test_prepare_with_bdu_flag(tmp_path):
     catalogues = tmp_path / "catalogues"
     catalogues.mkdir()

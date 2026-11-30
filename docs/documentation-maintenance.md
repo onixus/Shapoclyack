@@ -21,7 +21,7 @@ than claiming that a documentation review validated a deployment or CI build.
 
 | Tool | Purpose | Prerequisites and owner guide |
 |---|---|---|
-| `scripts/install-server.py` | Single-server prebuilt appliance; `prepare` creates configuration without Docker | Linux, Python 3.9+, Docker Engine, Compose v2 with `up --wait` and `run --pull`, HTTPS proxy; [server installation](server-install.ru.md) |
+| `scripts/install-server.py` | Single-server prebuilt appliance; `prepare` creates configuration without Docker; `enable`/`disable` turn modules on and off | Linux, Python 3.9+, Docker Engine, Compose v2 with `up --wait` and `run --pull`, HTTPS proxy; [server installation](server-install.ru.md) |
 | `scripts/install-agent.sh` | Remote **sensor**, native or Docker; never Lariska | Root on a supported Linux distribution, provisioning key, staged sensor package or bundle URL for native installs; [sensor fleet](api-and-rbac.md#sensor-fleet-deployment-and-upgrade) |
 | `scripts/install-pulse.sh` | Pulse probing backend for hosts and image builds | Bash, curl, tar, SHA-256 utility; private releases additionally need jq or Python 3; source builds need cargo/git; [Pulse backend](pulse-backend.md) |
 | `scripts/install-cosign.sh DEST_DIR` | Reviewed cosign binary for release signing | Bash, curl, SHA-256 utility, install; [supply chain](supply-chain.md) |

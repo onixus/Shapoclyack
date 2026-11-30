@@ -17,7 +17,7 @@ spec:
     spec:
       initContainers:
         - name: fetch-enrichment
-          image: ghcr.io/onixus/shapoclyack-aio:shapoclyack-0.48-1021@sha256:70ac7f954fa68de9c99025cc584817fc35db71fd1f4dc6c4a7118066c66d10d4
+          image: ghcr.io/onixus/shapoclyack-aio:shapoclyack-0.51-1129@sha256:1e22415232e07fde01753967179166205d6beb978c41f710ac89a1d653d19123
           imagePullPolicy: IfNotPresent
           command: ["sh", "-c", "scripts/fetch-enrichment.sh || true"]
           env:

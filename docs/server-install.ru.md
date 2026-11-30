@@ -50,13 +50,36 @@ sudo shapoclyack-server install --url https://scan.example.com
 4. Ожидает PostgreSQL, останавливает API, сохраняет дамп и выполняет миграции.
 5. Запускает API и ждёт успешного `/readyz`. При ошибке возвращает ненулевой код.
 
-`--bdu DIR` монтирует уже подготовленный каталог с файлами `bdu-overlay.json`
-и `threats-overlay.json` в контейнер API только для чтения и направляет
-`OCTO_BDU_FSTEC_DATABASE` и `OCTO_BDU_THREATS_DATABASE` на этот каталог.
-Каталоги готовятся заранее (`scripts/fetch-enrichment.sh` с
-`OCTO_BDU_FSTEC_FETCH_ENABLED=true` либо офлайн-копия) и лежат на хосте до
-`prepare` или `install`. Образ их не содержит, установщик их не скачивает
-и флаг обновление ленты не включает.
+## Модули
+
+По умолчанию поднимаются только API и PostgreSQL. Дополнительные части
+включаются при установке и на уже развёрнутом каталоге. Имена через запятую:
+`bdu`, `screenshots`.
+
+```bash
+sudo shapoclyack-server install --url https://scan.example.com \
+  --with screenshots --bdu /var/lib/shapoclyack/bdu
+sudo shapoclyack-server enable --with screenshots
+sudo shapoclyack-server disable --without screenshots,bdu
+```
+
+`enable` и `disable` только правят `compose.json`. Контейнеры меняет следующий
+`start`: он останавливает API, делает дамп и миграции. Повторное включение
+не меняет уже записанный токен.
+
+`bdu` — каталоги БДУ. `--bdu DIR` сам включает модуль. В каталоге уже должны
+лежать `bdu-overlay.json` и `threats-overlay.json`. Установщик их не скачивает
+и обновление ленты не включает. Готовятся заранее (`scripts/fetch-enrichment.sh`
+с `OCTO_BDU_FSTEC_FETCH_ENABLED=true` либо офлайн-копия).
+
+`screenshots` — отдельный образ
+`ghcr.io/onixus/shapoclyack-screenshot-worker`, закреплённый по SHA-256, без
+порта на хосте и без `NET_RAW`. Браузер не входит в образ API. `start` один раз
+копирует `scanner/config/default.yaml` из образа API в `config/default.yaml`
+и ставит там `screenshots.enabled: true`. Уже существующий файл не перезаписывается.
+`disable` возвращает флаг в `false` и убирает воркер. Токен лежит в
+`compose.json`, в лог не печатается. Нужен запас около 1 ГБ RAM сверх минимума
+API. NATS, ClickHouse и выносные сенсоры этим установщиком не включаются.
 
 После успеха прочитайте `sudo cat /opt/shapoclyack/access.json`, войдите как
 `admin` и смените пароль. Затем утвердите область сканирования для тенанта
@@ -95,13 +118,15 @@ Proxy должен работать на хосте (в контейнере `12
 
 Проверки `status` и `logs` доступны без поддержки флагов запуска
 `up --wait` / `run --pull`; эти флаги проверяются только для `install/start`.
-Операции `start`, `stop` и `backup` используют общую неблокирующую блокировку: при
+Операции `start`, `stop`, `backup`, `enable` и `disable` используют общую неблокирующую блокировку: при
 конкурирующем запуске установщик возвращает ошибку, а не ждёт завершения миграции.
 
 ```bash
 sudo shapoclyack-server status
 sudo shapoclyack-server logs
 sudo shapoclyack-server backup
+sudo shapoclyack-server enable --with screenshots
+sudo shapoclyack-server disable --without screenshots
 sudo shapoclyack-server stop
 sudo shapoclyack-server start
 ```

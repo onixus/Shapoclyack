@@ -39,11 +39,9 @@ resources:
   # network-scan (they share the scanner-data PVC with the API), which a
   # baseline namespace refuses; they moved to the opt-in local-scan/ component.
   - scanner-executor
-  # screenshot-worker is not here. Its image is not in the release matrix's
-  # :latest contract, so a default apply must not pull a tag that does not
-  # exist yet. Opt in with components: [base/screenshot-worker] once the
-  # image is published (Jenkinsfile.publish, ONLY=screenshot-worker) and the
-  # Deployment's image is pinned name:tag@sha256.
+  # screenshot-worker is not here. A default apply must not start the browser.
+  # The image is published as shapoclyack-0.51-1129 and pinned in the component.
+  # Opt in with components: [base/screenshot-worker] and set SCREENSHOT_WORKER_URL.
 
 configMapGenerator:
   - name: scanner-config

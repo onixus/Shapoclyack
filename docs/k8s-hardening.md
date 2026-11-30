@@ -183,8 +183,8 @@ package install (the Debian base brought `su`, `passwd`, `mount`, `chfn` and
 the like, `openssh-client` `ssh-keysign`), sets `fping`'s capability itself
 (its package falls back to setuid root when its own `setcap` fails), and fails
 the build if `fping` is left without it. What escalation remains is the
-scanners' `cap_net_raw,cap_net_admin` and nothing more. The manifests pin
-`shapoclyack-0.48-1021`, the first release built with this. CI builds
+scanners' `cap_net_raw,cap_net_admin` and nothing more. The manifests pin the current release. `shapoclyack-0.48-1021` was the first
+release built with this. CI builds
 `Dockerfile`, not `Dockerfile.allinone`, so these lines run only in the release
 pipeline.
 
@@ -294,7 +294,7 @@ it by accident, not against a compromised tool: the scan runs as the same user
 (1000, `fsGroup` 1000), which can read the key file and `/proc/1/environ`.
 Separating them needs the scan under another uid, which it is not today.
 
-The pinned worker, `shapoclyack-0.48-1021`, reads
+The pinned worker, `shapoclyack-0.51-1129`, reads
 `OCTO_AGENT_PROVISIONING_KEY_FILE` and declares the config overlay, so the
 StatefulSet passes the key only as the file. The releases up to
 `shapoclyack-0.46-0922` know neither; an executor pinned to one of those needs

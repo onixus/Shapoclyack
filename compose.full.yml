@@ -43,7 +43,7 @@ services:
     restart: unless-stopped
 
   migrate:
-    image: ${SHAPOCLYACK_API_IMAGE:-ghcr.io/onixus/shapoclyack-api:shapoclyack-0.49-1111-rc1@sha256:3e6f94cbc2504d46f72309049414c6b134edad867a8ea3d7d113439ec25cdb3e}
+    image: ${SHAPOCLYACK_API_IMAGE:-ghcr.io/onixus/shapoclyack-api:shapoclyack-0.51-1129@sha256:b95ea8452c615540ccaf70205a63a82c208ffe0d349fb96323058dc8be2958ef}
     command: ["python", "-m", "api.db.migrate"]
     environment:
       OCTO_POSTGRES_URL: postgresql+psycopg://octo:${POSTGRES_PASSWORD:?required}@postgres:5432/shapoclyack
@@ -52,7 +52,7 @@ services:
     restart: "no"
 
   api:
-    image: ${SHAPOCLYACK_API_IMAGE:-ghcr.io/onixus/shapoclyack-api:shapoclyack-0.49-1111-rc1@sha256:3e6f94cbc2504d46f72309049414c6b134edad867a8ea3d7d113439ec25cdb3e}
+    image: ${SHAPOCLYACK_API_IMAGE:-ghcr.io/onixus/shapoclyack-api:shapoclyack-0.51-1129@sha256:b95ea8452c615540ccaf70205a63a82c208ffe0d349fb96323058dc8be2958ef}
     environment:
       OCTO_ENV: prod
       OCTO_POSTGRES_URL: postgresql+psycopg://octo:${POSTGRES_PASSWORD:?required}@postgres:5432/shapoclyack
@@ -78,7 +78,7 @@ services:
     restart: unless-stopped
 
   sensor:
-    image: ${SHAPOCLYACK_SCANNER_IMAGE:-ghcr.io/onixus/shapoclyack-scanner:shapoclyack-0.49-1111-rc1@sha256:5c152bba4bcf949a7fa4b85a7f5880a0e95a77a01febf19fb6b621a637f65508}
+    image: ${SHAPOCLYACK_SCANNER_IMAGE:-ghcr.io/onixus/shapoclyack-scanner:shapoclyack-0.51-1129@sha256:598137993de4eba49f46e7185f637ee99705842d371940c0b3c0e87349e109f1}
     # Same reason as overlays/prod/executor-hostnetwork-patch.yaml: SYN probes
     # from a bridge leave through its gateway and never reach the host's LAN
     # address. Service DNS goes away with the bridge, so the API and NATS are

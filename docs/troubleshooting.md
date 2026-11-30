@@ -148,7 +148,7 @@ Catch it early instead: `scripts/dev-up.sh` warns when the Secret is absent.
 
 ```bash
 docker run --rm --entrypoint sh \
-  ghcr.io/onixus/shapoclyack-scanner:shapoclyack-0.48-1021 \
+  ghcr.io/onixus/shapoclyack-scanner:shapoclyack-0.51-1129 \
   -lc 'naabu -version; dnsx -version; nuclei -version; pulse --version'
 ```
 

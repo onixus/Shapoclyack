@@ -17,13 +17,23 @@ import sys
 from urllib.parse import urlsplit
 
 DEFAULT_IMAGE = (
-    "ghcr.io/onixus/shapoclyack-aio:shapoclyack-0.48-1021"
-    "@sha256:70ac7f954fa68de9c99025cc584817fc35db71fd1f4dc6c4a7118066c66d10d4"
+    "ghcr.io/onixus/shapoclyack-aio:shapoclyack-0.51-1129"
+    "@sha256:1e22415232e07fde01753967179166205d6beb978c41f710ac89a1d653d19123"
 )
 # The database is pinned the same way as the application (#313): a tag alone
 # lets the next `compose pull` start a Postgres nobody tested this with. One
 # line, so Renovate's regex manager can propose the refresh.
 POSTGRES_IMAGE = "postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea"
+# Optional browser runtime. Not started unless the screenshots module is on.
+# Never tagged :latest. Pin together with k8s/shapoclyack/base/screenshot-worker.
+SCREENSHOT_WORKER_IMAGE = "ghcr.io/onixus/shapoclyack-screenshot-worker:shapoclyack-0.51-1129@sha256:2870f875d4b72b8872ce2c0e4cfb6f6cb3c0b25d45b796a9af5ac63fa0da50b8"
+MODULES = ("bdu", "screenshots")
+SCREENSHOT_URL = "http://screenshot-worker:8077"
+CONFIG_BIND = "./config/default.yaml:/app/scanner/config/default.yaml:ro"
+# The API image runs as uid 1000 (Dockerfile.api: USER octo). A root-owned
+# 0600 file on this bind is unreadable inside the container.
+API_UID = 1000
+API_GID = 1000
 
 
 def origin(value: str) -> str:
@@ -50,6 +60,23 @@ BDU_MOUNT = "/var/lib/shapoclyack/bdu"
 BDU_FILES = ("bdu-overlay.json", "threats-overlay.json")
 
 
+def module_choice(value: str) -> frozenset[str]:
+    names: list[str] = []
+    for part in value.split(","):
+        name = part.strip()
+        if not name:
+            continue
+        if name not in MODULES:
+            raise argparse.ArgumentTypeError(
+                f"unknown module {name!r}; choose from {', '.join(MODULES)}"
+            )
+        if name not in names:
+            names.append(name)
+    if not names:
+        raise argparse.ArgumentTypeError(f"name at least one module: {', '.join(MODULES)}")
+    return frozenset(names)
+
+
 def resolve_bdu(path: Path | None) -> Path | None:
     """Absolute host directory that already holds both overlays.
 
@@ -65,6 +92,97 @@ def resolve_bdu(path: Path | None) -> Path | None:
     return resolved
 
 
+def _log_options() -> dict:
+    return {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}
+
+
+def apply_bdu(api: dict, bdu_host: Path) -> None:
+    api["environment"]["OCTO_BDU_FSTEC_DATABASE"] = f"{BDU_MOUNT}/bdu-overlay.json"
+    api["environment"]["OCTO_BDU_THREATS_DATABASE"] = f"{BDU_MOUNT}/threats-overlay.json"
+    mount = f"{bdu_host}:{BDU_MOUNT}:ro"
+    volumes = [item for item in api["volumes"] if not str(item).endswith(f":{BDU_MOUNT}:ro")]
+    volumes.append(mount)
+    api["volumes"] = volumes
+
+
+def clear_bdu(api: dict) -> None:
+    for key in ("OCTO_BDU_FSTEC_DATABASE", "OCTO_BDU_THREATS_DATABASE"):
+        api["environment"].pop(key, None)
+    api["volumes"] = [
+        item for item in api["volumes"] if not str(item).endswith(f":{BDU_MOUNT}:ro")
+    ]
+
+
+def screenshot_service(token: str) -> dict:
+    """Browser runtime with no host ports and no raw-socket capabilities."""
+    return {
+        "image": SCREENSHOT_WORKER_IMAGE,
+        "restart": "unless-stopped",
+        "user": "1000:1000",
+        "read_only": True,
+        "cap_drop": ["ALL"],
+        "tmpfs": ["/tmp:rw,noexec,nosuid,size=1g"],
+        "environment": {
+            "SCREENSHOT_WORKER_BIND": "0.0.0.0",
+            "SCREENSHOT_WORKER_PORT": "8077",
+            "SCREENSHOT_WORKER_NO_SANDBOX": "1",
+            "OCTO_SCREENSHOT_WORKER_TOKEN": token,
+            "HOME": "/tmp",
+            "PLAYWRIGHT_BROWSERS_PATH": "/opt/playwright",
+        },
+        "healthcheck": {
+            "test": ["CMD", "python", "-c",
+                     "import urllib.request; urllib.request.urlopen("
+                     "'http://127.0.0.1:8077/healthz', timeout=4)"],
+            "interval": "15s", "timeout": "5s", "start_period": "30s", "retries": 12,
+        },
+        "logging": _log_options(),
+    }
+
+
+def patch_screenshot_flag(text: str, enabled: bool) -> str:
+    """Flip screenshots.enabled in the image YAML without a YAML parser."""
+    marker = "\nscreenshots:\n"
+    idx = text.find(marker)
+    if idx < 0 and text.startswith("screenshots:\n"):
+        idx = 0
+        marker = "screenshots:\n"
+    if idx < 0:
+        raise ValueError("scanner config has no screenshots section")
+    head = text[: idx + len(marker)]
+    lines = text[idx + len(marker) :].splitlines(keepends=True)
+    want = "true" if enabled else "false"
+    for index, line in enumerate(lines):
+        if line[:1] not in (" ", "\t", "#", "\n") and line.strip():
+            break
+        if line.strip().startswith("enabled:"):
+            indent = line[: len(line) - len(line.lstrip(" "))]
+            newline = "\n" if line.endswith("\n") else ""
+            lines[index] = f"{indent}enabled: {want}{newline}"
+            return head + "".join(lines)
+    raise ValueError("scanner config screenshots section has no enabled field")
+
+
+def apply_screenshots(config: dict, token: str) -> None:
+    api = config["services"]["api"]
+    api["environment"]["SCREENSHOT_WORKER_URL"] = SCREENSHOT_URL
+    api["environment"]["OCTO_SCREENSHOT_WORKER_TOKEN"] = token
+    depends = dict(api.get("depends_on") or {})
+    depends["screenshot-worker"] = {"condition": "service_healthy"}
+    api["depends_on"] = depends
+    config["services"]["screenshot-worker"] = screenshot_service(token)
+
+
+def clear_screenshots(config: dict) -> None:
+    config["services"].pop("screenshot-worker", None)
+    api = config["services"]["api"]
+    for key in ("SCREENSHOT_WORKER_URL", "OCTO_SCREENSHOT_WORKER_TOKEN"):
+        api["environment"].pop(key, None)
+    depends = dict(api.get("depends_on") or {})
+    depends.pop("screenshot-worker", None)
+    api["depends_on"] = depends
+
+
 def manifest(
     image: str,
     url: str,
@@ -72,9 +190,11 @@ def manifest(
     password: str,
     *,
     bdu_host: Path | None = None,
+    modules: frozenset[str] = frozenset(),
+    screenshot_token: str | None = None,
 ) -> dict:
     db_password = secrets.token_hex(32)
-    log = {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}
+    log = _log_options()
     api_env = {
         "OCTO_ENV": "prod", "OCTO_PUBLIC_BASE_URL": url, "OCTO_API_CORS": url,
         "OCTO_JWT_SECRET": secrets.token_hex(32),
@@ -87,16 +207,14 @@ def manifest(
         # Same synchronous result path as the default Kubernetes installation.
         "OCTO_NATS_URL": "", "OCTO_CLICKHOUSE_URL": "",
     }
+    # The named config volume is not mounted: an empty volume would hide the
+    # image config. Host edits of the scanner config are the screenshots bind
+    # only, and only while that module is on.
     volumes = ["output:/app/scanner/output", "state:/app/scanner/state",
-               "config:/app/scanner/config", "inputs:/app/scanner/inputs"]
-    vol_names = ["postgres", "output", "state", "config", "inputs"]
+               "inputs:/app/scanner/inputs"]
+    vol_names = ["postgres", "output", "state", "inputs"]
 
-    if bdu_host is not None:
-        api_env["OCTO_BDU_FSTEC_DATABASE"] = f"{BDU_MOUNT}/bdu-overlay.json"
-        api_env["OCTO_BDU_THREATS_DATABASE"] = f"{BDU_MOUNT}/threats-overlay.json"
-        volumes.append(f"{bdu_host}:{BDU_MOUNT}:ro")
-
-    return {
+    config = {
         "services": {
             "postgres": {
                 "image": POSTGRES_IMAGE, "restart": "unless-stopped",
@@ -124,6 +242,14 @@ def manifest(
         },
         "volumes": {name: {} for name in vol_names},
     }
+    if bdu_host is not None:
+        apply_bdu(config["services"]["api"], bdu_host)
+    if "screenshots" in modules:
+        apply_screenshots(config, screenshot_token or secrets.token_hex(32))
+        volumes = config["services"]["api"]["volumes"]
+        if CONFIG_BIND not in volumes:
+            volumes.append(CONFIG_BIND)
+    return config
 
 
 def write_private(path: Path, data: str) -> None:
@@ -201,15 +327,36 @@ def _occupied_message(directory: Path, total: int, preview: list[str]) -> str:
     return "\n".join(lines)
 
 
+def selected_modules(args: argparse.Namespace) -> frozenset[str]:
+    enabled = set(getattr(args, "with_modules", frozenset()) or ())
+    disabled = set(getattr(args, "without_modules", frozenset()) or ())
+    overlap = enabled & disabled
+    if overlap:
+        raise ValueError(
+            "module listed in both --with and --without: " + ", ".join(sorted(overlap))
+        )
+    if getattr(args, "bdu", None):
+        if "bdu" in disabled:
+            raise ValueError("--without bdu conflicts with --bdu")
+        enabled.add("bdu")
+    if "bdu" in enabled and not getattr(args, "bdu", None):
+        raise ValueError("--with bdu needs --bdu DIR with both overlay files")
+    return frozenset(enabled)
+
+
 def prepare(directory: Path, args: argparse.Namespace) -> None:
     occupied = _occupancy(directory)
     if occupied is not None:
         raise ValueError(_occupied_message(directory, *occupied))
-    bdu_host = resolve_bdu(getattr(args, "bdu", None))
+    modules = selected_modules(args)
+    bdu_host = resolve_bdu(getattr(args, "bdu", None)) if "bdu" in modules else None
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(directory, 0o700)
     password = secrets.token_hex(16)
-    config = manifest(args.image, args.url, args.port, password, bdu_host=bdu_host)
+    config = manifest(
+        args.image, args.url, args.port, password,
+        bdu_host=bdu_host, modules=modules,
+    )
     # Random, persisted project ID prevents volume collisions between installations.
     config["name"] = "shapoclyack-" + secrets.token_hex(6)
     write_private(directory / "compose.json", json.dumps(config, indent=2) + "\n")
@@ -219,6 +366,9 @@ def prepare(directory: Path, args: argparse.Namespace) -> None:
     print(f"Initial credentials: {directory / 'access.json'} (not printed to logs)")
     if bdu_host is not None:
         print(f"BDU catalogues mounted from {bdu_host}. install does not download them.")
+    if "screenshots" in modules:
+        print("screenshots module on. Its token is in compose.json and is not printed.")
+        print("start copies the scanner config from the image and turns the stage on.")
 
 
 def compose(directory: Path, *args: str, **kwargs) -> subprocess.CompletedProcess:
@@ -271,9 +421,140 @@ def backup(directory: Path) -> Path:
     return target
 
 
+def load_compose(directory: Path) -> dict:
+    return json.loads((directory / "compose.json").read_text(encoding="utf-8"))
+
+
+def save_compose(directory: Path, config: dict) -> None:
+    path = directory / "compose.json"
+    temporary = directory / ".compose.json.tmp"
+    temporary.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    os.chmod(temporary, 0o600)
+    os.replace(temporary, path)
+    os.chmod(path, 0o600)
+
+
+def screenshot_token_from(config: dict) -> str | None:
+    worker = config["services"].get("screenshot-worker")
+    if not worker:
+        return None
+    token = worker["environment"].get("OCTO_SCREENSHOT_WORKER_TOKEN", "")
+    return token or None
+
+
+def rewrite_modules(
+    directory: Path,
+    *,
+    enable: frozenset[str],
+    disable: frozenset[str],
+    bdu_host: Path | None,
+) -> None:
+    if not enable and not disable:
+        raise ValueError("name a module with --with or --without")
+    config = load_compose(directory)
+    api = config["services"]["api"]
+    if "bdu" in enable:
+        if bdu_host is None:
+            raise ValueError("--with bdu needs --bdu DIR with both overlay files")
+        apply_bdu(api, bdu_host)
+        print(f"bdu enabled from {bdu_host}")
+    if "bdu" in disable:
+        clear_bdu(api)
+        print("bdu disabled; catalogues are not mounted")
+    if "screenshots" in enable:
+        token = screenshot_token_from(config) or secrets.token_hex(32)
+        apply_screenshots(config, token)
+        volumes = api["volumes"]
+        if CONFIG_BIND not in volumes:
+            volumes.append(CONFIG_BIND)
+        print("screenshots enabled; token is in compose.json and is not printed")
+        # Re-enable must turn the stage back on. start copies the file once and
+        # will not overwrite it, so a previous disable would otherwise stick.
+        if (directory / "config" / "default.yaml").is_file():
+            enable_screenshot_stage(directory)
+    if "screenshots" in disable:
+        clear_screenshots(config)
+        api["volumes"] = [item for item in api["volumes"] if item != CONFIG_BIND]
+        print("screenshots disabled; the worker is removed and the stage is turned off")
+    save_compose(directory, config)
+
+
+def _own_scanner_config(path: Path) -> None:
+    """Let the API user read the bind. The directory must be traversable."""
+    try:
+        os.chown(path.parent, API_UID, API_GID)
+        os.chown(path, API_UID, API_GID)
+    except PermissionError:
+        owned = path.parent.stat().st_uid == API_UID and path.stat().st_uid == API_UID
+        if not owned:
+            raise ValueError(
+                f"{path} must be readable by uid {API_UID}; rerun the installer as root"
+            ) from None
+    os.chmod(path.parent, 0o755)
+    os.chmod(path, 0o644)
+
+
+def enable_screenshot_stage(directory: Path) -> None:
+    target = directory / "config" / "default.yaml"
+    if not target.is_file():
+        return
+    target.write_text(
+        patch_screenshot_flag(target.read_text(encoding="utf-8"), True),
+        encoding="utf-8",
+    )
+    _own_scanner_config(target)
+
+
+def ensure_screenshot_config(directory: Path, image: str) -> None:
+    """Copy the image scanner config once, then turn the stage on.
+
+    A later start must not overwrite operator edits, but it must still flip
+    ``screenshots.enabled`` back to true after ``disable``.
+    """
+    target = directory / "config" / "default.yaml"
+    if target.is_file():
+        enable_screenshot_stage(directory)
+        return
+    target.parent.mkdir(mode=0o755, exist_ok=True)
+    created = subprocess.run(
+        ["docker", "create", "--pull", "never", image],
+        check=True, capture_output=True, text=True,
+    )
+    container = created.stdout.strip().splitlines()[-1]
+    try:
+        copied = subprocess.run(
+            ["docker", "cp", f"{container}:/app/scanner/config/default.yaml", str(target)],
+            check=False, capture_output=True, text=True,
+        )
+        if copied.returncode != 0:
+            raise ValueError(f"could not copy scanner config from {image}: {copied.stderr.strip()}")
+    finally:
+        subprocess.run(["docker", "rm", container], check=False, stdout=subprocess.DEVNULL)
+    patched = patch_screenshot_flag(target.read_text(encoding="utf-8"), True)
+    target.write_text(patched, encoding="utf-8")
+    _own_scanner_config(target)
+    print(f"Scanner config with screenshots enabled: {target}")
+
+
+def disable_screenshot_stage(directory: Path) -> None:
+    target = directory / "config" / "default.yaml"
+    if not target.is_file():
+        return
+    target.write_text(
+        patch_screenshot_flag(target.read_text(encoding="utf-8"), False),
+        encoding="utf-8",
+    )
+    _own_scanner_config(target)
+
+
 def start(directory: Path, timeout: int) -> None:
+    config_path = directory / "compose.json"
+    config = load_compose(directory) if config_path.is_file() else None
     # Pull failures must leave the existing application running.
     compose(directory, "pull")
+    if config and "screenshot-worker" in config["services"]:
+        image = config["services"]["api"]["image"]
+        ensure_screenshot_config(directory, image)
     compose(directory, "up", "-d", "--no-build", "--wait", "--wait-timeout", str(timeout), "postgres")
     compose(directory, "stop", "api")
     backup(directory)
@@ -288,7 +569,10 @@ def start(directory: Path, timeout: int) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["prepare", "install", "start", "status", "logs", "stop", "backup"])
+    parser.add_argument(
+        "command",
+        choices=["prepare", "install", "start", "status", "logs", "stop", "backup", "enable", "disable"],
+    )
     parser.add_argument("--directory", type=Path, default=Path("/opt/shapoclyack"))
     parser.add_argument("--url", type=origin, help="Public HTTPS origin (TLS reverse proxy required)")
     parser.add_argument("--image", type=image_ref, default=DEFAULT_IMAGE)
@@ -300,11 +584,34 @@ def main(argv: list[str] | None = None) -> int:
         metavar="DIR",
         help=(
             "Host directory that already holds bdu-overlay.json and threats-overlay.json. "
-            "Mounted read-only into the API container. Does not download the catalogues "
-            "or enable a feed refresh."
+            "Enables the bdu module. Does not download the catalogues or refresh a feed."
         ),
     )
+    parser.add_argument(
+        "--with",
+        dest="with_modules",
+        type=module_choice,
+        default=frozenset(),
+        metavar="MODULE",
+        help=f"Enable modules ({', '.join(MODULES)}). Comma-separated. install/prepare/enable.",
+    )
+    parser.add_argument(
+        "--without",
+        dest="without_modules",
+        type=module_choice,
+        default=frozenset(),
+        metavar="MODULE",
+        help=f"Disable modules ({', '.join(MODULES)}). Comma-separated. disable, or install/prepare.",
+    )
     args = parser.parse_args(argv)
+    if args.with_modules & args.without_modules:
+        parser.error("a module cannot be both --with and --without")
+    if args.command == "enable" and not args.with_modules:
+        parser.error("--with is required for enable")
+    if args.command == "disable" and not args.without_modules:
+        parser.error("--without is required for disable")
+    if args.command in ("enable", "disable") and (args.with_modules and args.without_modules):
+        parser.error("enable takes --with; disable takes --without")
     if args.command in ("prepare", "install") and not args.url:
         parser.error("--url is required for prepare/install")
     if not 1 <= args.port <= 65535 or args.timeout <= 0:
@@ -315,6 +622,21 @@ def main(argv: list[str] | None = None) -> int:
         if args.command in ("prepare", "install"):
             prepare(directory, args)
         if args.command == "prepare":
+            return 0
+        if args.command in ("enable", "disable"):
+            if not (directory / "compose.json").is_file():
+                raise ValueError("No installation found. Run prepare or install first.")
+            bdu_host = resolve_bdu(args.bdu) if "bdu" in args.with_modules else None
+            with operation_lock(directory):
+                rewrite_modules(
+                    directory,
+                    enable=args.with_modules,
+                    disable=args.without_modules,
+                    bdu_host=bdu_host,
+                )
+                if "screenshots" in args.without_modules:
+                    disable_screenshot_stage(directory)
+            print("Modules updated in compose.json. Run start to recreate containers.")
             return 0
         preflight(directory, starting=args.command in ("install", "start"))
         # Read-only inspection remains available during a slow migration/start.
