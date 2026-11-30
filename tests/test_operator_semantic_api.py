@@ -177,6 +177,62 @@ def test_viewer_semantic_searches_are_budgeted_per_tenant(env):
         throttle.reset()
 
 
+def test_platform_admin_reads_only_tenants_with_current_membership(env):
+    """#587: a console admin names a tenant, but gets no other tenant's evidence."""
+    client, settings, headers, _ = env
+    assert refresh(env).status_code == 200
+    assert client.post("/api/tenants", headers=headers["admin"],
+                       json={"tenant_id": "foreign", "name": "Foreign"}).status_code == 201
+    # No device in that tenant. 404, not a row from default and not a refusal
+    # that would tell membership apart from a missing source.
+    response = client.get(BASE + "/search", headers=headers["admin"],
+                          params={"tenant_id": "foreign", "query": "curl"})
+    assert response.status_code == 404, response.text
+    assert "curl" not in response.text
+    # The grant that does exist still resolves the tenant's own role.
+    assert client.put("/api/tenants/foreign/members/admin", headers=headers["admin"],
+                      json={"role": "viewer"}).status_code == 200
+    response = client.get(BASE + "/search", headers=headers["admin"],
+                          params={"tenant_id": "foreign", "query": "curl"})
+    assert response.status_code == 404 and "items" not in response.text
+
+
+def test_device_response_is_allowlisted_and_drops_unlisted_card_fields(env, monkeypatch):
+    """A secret riding on the card or its context never crosses the API."""
+    client, _, headers, _ = env
+    assert refresh(env).status_code == 200
+    original = semantic.device_corpus
+
+    def poisoned(settings, principal, device_id):
+        corpus = original(settings, principal, device_id)
+        for item in corpus["items"]:
+            item["secret_card_field"] = "card-secret"
+            item["context"]["secret_context_field"] = "context-secret"
+        return corpus
+
+    # The route imports semantic inside the call, so the module object is the
+    # one to patch. operator_evidence has no semantic attribute of its own.
+    monkeypatch.setattr(semantic, "device_corpus", poisoned)
+    response = search(env, query="curl")
+    assert response.status_code == 200, response.text
+    body = response.text
+    assert "card-secret" not in body and "context-secret" not in body
+    assert "secret_card_field" not in body and "secret_context_field" not in body
+    for item in response.json()["items"]:
+        assert set(item) <= {"source_id", "source_hash", "snapshot_id", "document_hash", "source_type",
+                             "source_kind", "observed_at", "source_at", "indexed_at", "status",
+                             "context", "citation"}
+        assert set(item["context"]) <= {"package", "version", "distro", "distro_release", "architecture",
+                                        "advisory_id", "provider", "cve_ids", "feed_status", "version_order"}
+        assert item["context"]["feed_status"] in {"unknown", "inventory_stale", "advisory_stale", "vendor_has_no_fix"}
+        assert item["context"].get("version_order") in {None, "below", "fixed", "unorderable"}
+        opened = client.get(BASE + "/sources/" + item["source_id"], headers=headers["viewer"], params={
+            "tenant_id": "default", "snapshot_id": item["snapshot_id"],
+            "source_hash": item["source_hash"]})
+        assert opened.status_code == 200, opened.text
+        assert "card-secret" not in opened.text and "context-secret" not in opened.text
+
+
 def test_semantic_budget_window_slides_and_isolates_tenants(monkeypatch):
     from types import SimpleNamespace
     from api.services.local_operator import throttle

@@ -28,6 +28,27 @@ class EmbeddingError(RuntimeError):
     """Stable, data-free error at the local inference boundary."""
 
 
+def require_local_endpoint(base_url):
+    """Refuse any embedding endpoint that is not loopback or private.
+
+    The runtime is a deployment-owned local process; a public URL would ship
+    minimized tenant observations off the host. Raises the same
+    ``ValueError("invalid_operator_embedding_endpoint")`` the config uses, so
+    no caller grows a second refusal vocabulary.
+    """
+    try:
+        url = urlsplit(base_url)
+        address = ipaddress.ip_address(url.hostname)
+        private = any(address in ipaddress.ip_network(network) for network in (
+            "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7"))
+        valid = (private and url.scheme in {"http", "https"} and url.port != 0
+                 and not url.username and not url.password and not url.query and not url.fragment)
+    except (ValueError, TypeError, AttributeError):
+        valid = False
+    if not valid:
+        raise ValueError("invalid_operator_embedding_endpoint")
+
+
 @dataclass(frozen=True)
 class EmbeddingConfig:
     enabled: bool = False
@@ -44,17 +65,7 @@ class EmbeddingConfig:
             raise ValueError("invalid_operator_embedding_config")
         if not self.base_url:
             object.__setattr__(self, "base_url", "http://127.0.0.1:8084/v1")
-        try:
-            url = urlsplit(self.base_url)
-            address = ipaddress.ip_address(url.hostname)
-            private = any(address in ipaddress.ip_network(network) for network in (
-                "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7"))
-            valid = (private and url.scheme in {"http", "https"} and url.port != 0
-                     and not url.username and not url.password and not url.query and not url.fragment)
-        except (ValueError, TypeError, AttributeError):
-            valid = False
-        if not valid:
-            raise ValueError("invalid_operator_embedding_endpoint")
+        require_local_endpoint(self.base_url)
         if self.model != "Qwen3-Embedding-0.6B":
             raise ValueError("invalid_operator_embedding_model")
         if self.enabled and (not isinstance(self.revision, str) or not re.fullmatch(r"[a-f0-9]{40}", self.revision)

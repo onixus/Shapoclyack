@@ -583,6 +583,8 @@ def _card(row, source, status, reason, architecture):
             "distro": row.distro, "distro_release": row.distro_release,
             "architecture": (row.evidence or {}).get("architecture") or architecture,
             "status": status, "cve_ids": [row.cve_id] if row.cve_id else [],
+            # Not on the source dict: that dict is hashed into the evidence id.
+            "purl": row.purl,
             "upgrade_command": None, "sources": [source],
             "verification": {"method": "endpoint_inventory", "requires_confirmation": True},
             "limitations": [reason] if reason else []}

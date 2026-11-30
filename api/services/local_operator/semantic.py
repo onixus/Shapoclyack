@@ -39,6 +39,57 @@ def _config(settings):
         raise _error("operator_embedding_configuration_invalid") from None
 
 
+#: Package-version grammars by inventory purl type, as in patch_gap._PURL_FLAVORS.
+_PURL_FLAVORS = {"deb": "deb", "rpm": "rpm"}
+#: Classifier reasons that may cross the wire. Advisory limitations such as
+#: ``unorderable_fixes`` are not freshness and stay off ``feed_status``.
+_FEED_REASONS = frozenset({
+    "inventory_stale", "advisory_stale", "matched_advisory_stale",
+    "inventory_snapshot_changed", "inventory_time_unknown",
+    "insufficient_inventory_or_coverage", "no_advisory_data",
+    "unverified_or_seed_feed", "feed_time_unknown",
+    "matched_advisory_time_unknown", "advisory_changed_or_unsupported",
+    "vendor_has_no_fix", "unsupported_match_status",
+})
+
+
+def _version_order(card):
+    """installed vs target in the card's own version grammar, or ``unorderable``.
+
+    ``None`` when the card carries no target to compare. An unparseable version
+    is never silently ranked as the smallest: the card stays in the corpus but
+    the ranking demotes it below every exactly matching CVE/package hit.
+    """
+    from api.services import version_compare
+
+    target = card.get("target_version")
+    installed = card.get("installed_version")
+    if not target or not installed:
+        return None
+    source = card.get("sources") or []
+    purl = card.get("purl") or (source[0].get("purl") if source else None)
+    flavor = (_PURL_FLAVORS.get(purl[4:].split("/", 1)[0].strip().lower())
+              if isinstance(purl, str) and purl.startswith("pkg:") else None)
+    if flavor is None:
+        return "unorderable"
+    try:
+        order = version_compare.compare(installed, target, flavor=flavor)
+    except version_compare.VersionParseError:
+        return "unorderable"
+    return "below" if order < 0 else "fixed"
+
+
+def _feed_status(card):
+    """Classifier reason, never an advisory limitation and never ``current``."""
+    reason = card.get("reason")
+    if reason is None:
+        limitations = card.get("limitations") or []
+        reason = next((item for item in limitations if item in _FEED_REASONS), None)
+    if reason is None and card.get("status") in {"stale", "unknown"}:
+        reason = card["status"]
+    return reason if reason in _FEED_REASONS or reason in {"stale", "unknown"} else "unknown"
+
+
 def minimized_text(context):
     """Only deterministic scalar observations; no host, owner, banner or prose."""
     from . import retrieval
@@ -65,6 +116,7 @@ def minimized_text(context):
 def _finalize(corpus):
     if len(corpus["items"]) > MAX_DOCUMENTS:
         raise _error("operator_embedding_source_too_large")
+    now = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     for item in corpus["items"]:
         kind = item.get("source_kind")
         prefix = f"source_kind: {kind}; " if kind in {"finding", "summary", "inventory", "advisory"} else ""
@@ -72,6 +124,13 @@ def _finalize(corpus):
         if len(item["text"]) > MAX_TEXT_CHARS:
             raise _error("operator_embedding_source_too_large")
         item["text_hash"] = hashlib.sha256(item["text"].encode()).hexdigest()
+        if kind in {"inventory", "advisory"}:
+            # The source identity in this corpus is derived on every rebuild, so
+            # the rebuild time is the only truthful index time; the observation
+            # time comes from the card's own citation. Neither is invented.
+            item.setdefault("indexed_at", now)
+            if item["citation"].get("observed_at"):
+                item.setdefault("source_at", item["citation"]["observed_at"])
     corpus["corpus_hash"] = _digest(sorted((item["source_id"], item["document_hash"], item["text_hash"])
                                           for item in corpus["items"]))
     return corpus
@@ -142,8 +201,13 @@ def device_corpus(settings, principal, device_id):
             source_hash = _digest({"context": projected, "references": references, "kind": kind})
             citation = {"source_id": source_id, "source_type": "document", "source_hash": source_hash,
                         "snapshot_id": snapshot, "observed_at": references[0]["observed_at"], "status": "partial"}
-            items.append({**citation, "source_kind": kind, "context": projected, "citation": citation,
-                          "document_hash": source_hash, "evidence_source_id": None, "references": references})
+            item = {**citation, "source_kind": kind, "context": projected, "citation": citation,
+                    "document_hash": source_hash, "evidence_source_id": None, "references": references,
+                    "feed_status": _feed_status(card)}
+            if kind == "advisory":
+                # installed vs target is meaningful only against the advisory fix.
+                item["version_order"] = _version_order(card)
+            items.append(item)
     return _finalize({"scope_kind": "device_remediation", "scope_id": device_id, "source_snapshot": snapshot,
         "evidence_snapshot_id": None, "inventory_snapshot_id": result["snapshot_id"],
         "state": "partial" if items else "stale" if result["state"] == "stale" else "unknown",
@@ -304,8 +368,18 @@ def _rank(settings, principal, corpus, query, eligible, exact_ids):
         raise _error("operator_embeddings_unavailable") from None
     vector_rank = {source: rank for rank, source in enumerate(sorted(scores, key=lambda source: (-scores[source], source)), 1)}
     lexical_rank = {source: rank for rank, source in enumerate(lexical, 1)}
-    ordered = sorted(by_id, key=lambda source: (0 if source in exact_ids else 1,
-        -(1 / (60 + vector_rank[source]) + (1 / (60 + lexical_rank[source]) if source in lexical_rank else 0)), source))
+    # An unorderable version comparison never lets a near-neighbor outrank an
+    # exact CVE/package hit: exact ids first, then orderable items by fused
+    # distance, and only then items whose versions could not be compared.
+    def _rank_key(source):
+        item = by_id[source]
+        # Device corpora carry version_order on the item. Indexed run rows do not,
+        # so a missing field must not demote an exact CVE/package hit.
+        unorderable = item.get("version_order") == "unorderable" or item.get("context", {}).get("version_order") == "unorderable"
+        fused = 1 / (60 + vector_rank[source]) + (1 / (60 + lexical_rank[source]) if source in lexical_rank else 0)
+        return (0 if source in exact_ids else 1, 1 if unorderable and source not in exact_ids else 0, -fused, source)
+
+    ordered = sorted(by_id, key=_rank_key)
     _current_corpus(settings, principal, corpus)
     return [by_id[source] for source in ordered], meta
 

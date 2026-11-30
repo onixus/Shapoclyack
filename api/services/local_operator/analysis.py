@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from itertools import permutations
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from api.services.local_operator.contracts import Citation
 
@@ -57,7 +57,7 @@ class ModelAnalysis(BaseModel):
 class CompactSelection(BaseModel):
     """Request-local model wire; source identity is supplied only by the server."""
     model_config = ConfigDict(extra="forbid", strict=True)
-    source_ref: int = Field(ge=0, lt=MAX_ITEMS)
+    source_ref: StrictInt = Field(ge=0, lt=MAX_ITEMS)
     proposed_priority: Literal["low", "medium", "high", "unknown"]
     category: Literal["vulnerability", "exposure", "configuration", "unknown"]
     next_steps: list[Literal["verify_evidence", "review_configuration", "confirm_exposure",
@@ -262,6 +262,20 @@ def build_prompt(language, retrieval_result):
     ]
 
 
+def _snapshot_item(retrieval_result, citation):
+    """Return the frozen snapshot item bound to this validated citation.
+
+    ``_snapshot`` flattens the citation onto the item and keeps ``context``
+    beside it. Matching the nested citation object misses that shape, so groups
+    would be empty for every real binding.
+    """
+    for item in retrieval_result["items"]:
+        if all(item.get(key) == getattr(citation, key)
+               for key in ("source_id", "source_hash", "snapshot_id")):
+            return item
+    raise AnalysisError("operator_analysis_unknown_source")
+
+
 def _unique(pairs):
     result = {}
     for key, value in pairs:
@@ -292,6 +306,7 @@ def validate_output(raw_text, language, retrieval_result):
             or (model.summary == "review_required" and not model.recommendations)):
         raise AnalysisError("operator_analysis_abstention_required")
     recommendations, citations, seen = [], [], set()
+    groups, group_keys = [], {}
     for selection in model.recommendations:
         if selection.source_ref >= len(eligible):
             raise AnalysisError("operator_analysis_unknown_source")
@@ -301,6 +316,19 @@ def validate_output(raw_text, language, retrieval_result):
         if selection.source_ref in seen or len(set(selection.next_steps)) != len(selection.next_steps):
             raise AnalysisError("operator_analysis_duplicate_selection")
         seen.add(selection.source_ref)
+        # Group selected sources only by cve/cwe already present in the
+        # server-owned safe context; the model never supplies group keys.
+        safe = _safe_context(_snapshot_item(retrieval_result, citation))
+        for key_type in ("cve", "cwe"):
+            if key_type not in safe:
+                continue
+            group = group_keys.get((key_type, safe[key_type]))
+            if group is None:
+                group = {"key_type": key_type, "key": safe[key_type], "source_refs": []}
+                group_keys[(key_type, safe[key_type])] = group
+                groups.append(group)
+            if selection.source_ref not in group["source_refs"]:
+                group["source_refs"].append(selection.source_ref)
         reference = citation.model_dump(mode="json")
         citations.append(reference)
         recommendations.append({"source_id": citation.source_id,
@@ -311,4 +339,4 @@ def validate_output(raw_text, language, retrieval_result):
     return {"schema_version": "1", "language": language, "status": "incomplete",
             "quality_status": "quality_unverified", "reason": TEXT[language]["reason"],
             "summary": TEXT[language][model.summary], "recommendations": recommendations,
-            "citations": citations}
+            "citations": citations, "groups": groups}
