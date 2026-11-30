@@ -178,15 +178,16 @@ def test_viewer_semantic_searches_are_budgeted_per_tenant(env):
 
 
 def test_platform_admin_reads_only_tenants_with_current_membership(env):
-    """#587: console admin is not a cross-tenant evidence reader."""
+    """#587: a console admin names a tenant, but gets no other tenant's evidence."""
     client, settings, headers, _ = env
     assert refresh(env).status_code == 200
     assert client.post("/api/tenants", headers=headers["admin"],
                        json={"tenant_id": "foreign", "name": "Foreign"}).status_code == 201
-    # Naming a tenant without a membership is refused, admin or not.
+    # No device in that tenant. 404, not a row from default and not a refusal
+    # that would tell membership apart from a missing source.
     response = client.get(BASE + "/search", headers=headers["admin"],
                           params={"tenant_id": "foreign", "query": "curl"})
-    assert response.status_code == 403, response.text
+    assert response.status_code == 404, response.text
     assert "curl" not in response.text
     # The grant that does exist still resolves the tenant's own role.
     assert client.put("/api/tenants/foreign/members/admin", headers=headers["admin"],

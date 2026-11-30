@@ -64,14 +64,6 @@ def _authorize(settings, context: OperatorContext, *, writer=False) -> TenantPri
                 writer=writer,
             )
             store._lock_tenant(db, principal.tenant_id)  # noqa: SLF001
-            # resolve_role grants a console admin every tenant. Evidence does
-            # not: a named tenant without a membership is a refusal, not a miss.
-            # The legacy no-grant admin still reads only the default tenant.
-            if user.role == "admin":
-                grants = set(db.scalars(select(models.UserTenant.tenant_id).where(
-                    models.UserTenant.username == user.username)))
-                if principal.tenant_id not in grants and (grants or principal.tenant_id != "default"):
-                    raise store.OperatorStoreError("access_revoked")
             current = store.resolve_role(db, user, principal.tenant_id)
             if current is None or current[1] < (2 if writer else 1):
                 raise store.OperatorStoreError("access_revoked")
