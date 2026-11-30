@@ -55,6 +55,9 @@ def compare(settings, context, previous_run_id, current_run_id, language, audit_
         result = {"status": "unsupported", "quality_status": "quality_unverified",
             "language": language, "previous_run_id": previous_run_id, "current_run_id": current_run_id,
             "summary": texts["summary"], "counts": {}, "reason": texts["missing"],
+            # Detector coverage is never asserted without an explicit published
+            # match; disappearance of observations is never remediation.
+            "coverage_status": "unverified",
             "citations": [before.model_dump(mode="json"), current.model_dump(mode="json")],
             "diff_source": None}
         artifacts, key = _artifact(settings, p, current_run_id)
@@ -77,6 +80,10 @@ def compare(settings, context, previous_run_id, current_run_id, language, audit_
                     reason=texts["coverage"], diff_source={"run_id": current_run_id,
                         "artifact": "diff.json", "source_hash": source_hash,
                         "snapshot_id": current.snapshot_id})
+                # The scanner diff has no detector-coverage field. A caller-supplied
+                # coverage/detector_coverage_match marker is not published evidence,
+                # so disappearance of observations never becomes verified coverage
+                # or remediation.
             except (ValueError, TypeError, RecursionError):
                 result["reason"] = texts["invalid"]
             # Revalidate diff bytes as well as both publication references.

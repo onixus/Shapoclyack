@@ -197,6 +197,9 @@ def _audit(db, row, action):
     if action == "task.finish" and row.result:
         source = row.result.get("audit", {})
         metadata["inference"] = _provenance(source)
+        for key in ("plan_id", "decision_id"):
+            if isinstance(source.get(key), str):
+                metadata[key] = source[key]
     audit.record(
         db,
         audit.AuditContext(actor=row.username),

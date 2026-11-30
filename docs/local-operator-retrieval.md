@@ -136,3 +136,12 @@ RU/EN splits, returned source bindings, index/query timings, PostgreSQL index
 bytes, client-harness peak RSS, model pins and source-code hashes. Runtime peak
 RAM/CPU placement and offline network evidence come from the separate deployment
 report. A fixture-only pass does not satisfy this real-runtime gate.
+
+Without `OCTO_OPERATOR_EMBEDDING_ACCEPTANCE=1` the acceptance test is skipped,
+and in that state the following gates are **evidence-blocked, not passed**, in
+this tree: recall@10 ≥ 0.90, exact-ID 100%, CPU-only VRAM/RAM placement, model
+disk footprint, and offline import of the pinned artifact. A skipped test is
+the absence of evidence, never a pass. In particular, the historical 180/180
+run recorded before this tree was a different artifact of a different tree; it
+is not a pass for this one, and no gate above may cite it until the acceptance
+test runs green against this tree's pinned model and corpus.

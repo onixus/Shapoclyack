@@ -245,6 +245,15 @@ unchanged.
 
 ## Results
 
+The 72 bilingual contract cases in `tests/fixtures/operator_analysis_eval.json`
+are a structural contract only: they prove binding, abstention and wire-shape
+behaviour of the analysis pipeline, not any measurement of a model. The
+thresholds frozen above — category macro-F1 >= 0.85 and bound citation
+precision >= 0.98 — remain evidence-blocked until an actual run on the pinned
+Qwen build (LO-02) produces final records; no contract-case pass may be
+reported as model quality, and LO-05 (#588) stays open until that evidence
+exists.
+
 Development and final results must be linked to their immutable manifest and
 raw-record hashes. At document creation the harness and independently labelled
 corpus were prepared; no final-model result is implied by their existence.
