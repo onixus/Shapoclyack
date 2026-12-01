@@ -521,6 +521,53 @@ def _stop(artifact: Path, result: dict[str, Any], reason: str) -> dict[str, Any]
     return result
 
 
+def _gc_thresh3() -> int | None:
+    """Linux neighbour table hard limit (sysctl ``gc_thresh3``), or ``None``.
+
+    Above this many entries the kernel evicts them, and Pulse, reading the
+    table back through ``ip -4 neigh``, silently misses hosts. Missing or
+    unreadable (a non-Linux dev machine, no procfs) is not an error: the
+    check is then simply not performed.
+    """
+    try:
+        return int((NEIGH_SYSCTL_DIR / "default" / "gc_thresh3").read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _neighbour_table_check(candidates: int) -> tuple[dict[str, Any], bool, list[dict[str, Any]]]:
+    """Compare the sweep's candidate count with ``gc_thresh3``.
+
+    Returns the ``neighbour_table`` artifact block, ``discovery_complete`` and
+    ``warnings``. An overflow never stops the sweep: it only marks the result
+    incomplete and warns, naming the sizing docs and script.
+    """
+    limit = _gc_thresh3()
+    if limit is None:
+        return {"checked": False, "gc_thresh3": None, "candidates": candidates}, True, []
+    if candidates <= limit:
+        return {"checked": True, "gc_thresh3": limit, "candidates": candidates}, True, []
+    LOG.warning(
+        "%d ARP candidates exceed net.ipv4.neigh.default.gc_thresh3=%d; the kernel "
+        "neighbour table evicts entries, so Pulse may silently miss live hosts. "
+        "Size and apply the limits with scripts/neigh-table-limits.sh "
+        "(docs/pulse-backend.md#l2-discovery).",
+        candidates,
+        limit,
+    )
+    warning = {
+        "code": "neighbour_table_overflow",
+        "candidates": candidates,
+        "gc_thresh3": limit,
+        "message": (
+            f"{candidates} ARP candidates exceed gc_thresh3={limit}; the kernel neighbour "
+            "table can evict entries, so alive_hosts may be incomplete. Size the limits "
+            "with scripts/neigh-table-limits.sh (docs/pulse-backend.md#l2-discovery)."
+        ),
+    }
+    return {"checked": True, "gc_thresh3": limit, "candidates": candidates}, False, [warning]
+
+
 def run_l2_discovery(
     targets: list[str],
     config: L2DiscoveryConfig,
@@ -552,6 +599,11 @@ def run_l2_discovery(
         "skipped_reason": None,
         "pulse_rate": None,
         "rate_divisor": None,
+        # Neighbour table overflow check (#612): stable on every path, so a
+        # consumer can rely on the keys without knowing how far the stage got.
+        "neighbour_table": {"checked": False, "gc_thresh3": None, "candidates": None},
+        "discovery_complete": True,
+        "warnings": [],
     }
     if not config.enabled:
         return _stop(artifact, result, "l2.disabled")
@@ -623,6 +675,13 @@ def run_l2_discovery(
     estimate = math.ceil(candidates / rate + solicit)
     if estimate > config.timeout_seconds:
         return _stop(artifact, result, f"timeout_unreachable:{estimate}s")
+
+    # More candidates than the neighbour table holds means the kernel evicts
+    # entries mid-sweep and Pulse misses hosts with exit 0 (#612). Warn and
+    # mark the result incomplete; the sweep still runs.
+    result["neighbour_table"], result["discovery_complete"], result["warnings"] = _neighbour_table_check(
+        candidates
+    )
 
     discover_dir = output_dir / "discover"
     discover_dir.mkdir(parents=True, exist_ok=True)

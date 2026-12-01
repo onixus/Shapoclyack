@@ -127,6 +127,7 @@ def test_artifact_keeps_every_key_and_adds_the_engine_ones(tmp_path: Path, monke
     assert set(artifact) == {
         "enabled", "networks", "alive_hosts", "hosts", "names_by_host", "name_evidence",
         "skipped_networks", "skipped_reason", "engine", "pulse_rate", "rate_divisor",
+        "neighbour_table", "discovery_complete", "warnings",
     }  # fmt: skip
     assert artifact["engine"] == "pulse"
     assert (artifact["pulse_rate"], artifact["rate_divisor"]) == (20, 5)
@@ -593,6 +594,60 @@ def test_without_an_interface_the_rate_divisor_uses_the_largest_retry_count(
     (neigh / "eth0" / "mcast_solicit").write_text("2", encoding="utf-8")
     result = run_l2_discovery(SCOPE, _cfg(max_rate=700, interface="eth0"), tmp_path)
     assert result["rate_divisor"] == 4
+
+
+# --- neighbour table overflow (#612) ----------------------------------------
+
+def _set_gc_thresh3(kernel, value: str) -> None:
+    (kernel.root / "neigh" / "default" / "gc_thresh3").write_text(value, encoding="utf-8")
+
+
+def test_candidates_over_gc_thresh3_warn_but_the_sweep_still_runs(
+    tmp_path: Path, monkeypatch, kernel, caplog
+):
+    _set_gc_thresh3(kernel, "100")  # the fixture sweep has 254 candidates
+    calls = _pulse(monkeypatch)
+    with caplog.at_level("WARNING", logger="shapoclyack.l2-discovery"):
+        result = run_l2_discovery(SCOPE, _cfg(), tmp_path)
+
+    assert len(calls) == 1, "an overflow never skips the sweep"
+    assert result["skipped_reason"] is None
+    assert result["neighbour_table"] == {"checked": True, "gc_thresh3": 100, "candidates": 254}
+    assert result["discovery_complete"] is False
+    (warning,) = result["warnings"]
+    assert warning["code"] == "neighbour_table_overflow"
+    assert (warning["candidates"], warning["gc_thresh3"]) == (254, 100)
+    assert "scripts/neigh-table-limits.sh" in warning["message"]
+    assert "docs/pulse-backend.md#l2-discovery" in caplog.text
+    assert "scripts/neigh-table-limits.sh" in caplog.text
+    # The artifact carries the same fields.
+    artifact = json.loads((tmp_path / "l2_discovery.json").read_text(encoding="utf-8"))
+    assert artifact["discovery_complete"] is False
+    assert artifact["warnings"] == result["warnings"]
+
+
+def test_candidates_fitting_gc_thresh3_raise_no_overflow_warning(tmp_path: Path, monkeypatch, kernel):
+    _set_gc_thresh3(kernel, "1024")
+    calls = _pulse(monkeypatch)
+    result = run_l2_discovery(SCOPE, _cfg(), tmp_path)
+
+    assert len(calls) == 1
+    assert result["neighbour_table"] == {"checked": True, "gc_thresh3": 1024, "candidates": 254}
+    assert result["discovery_complete"] is True
+    assert result["warnings"] == []
+    assert result["skipped_reason"] is None
+
+
+def test_unreadable_gc_thresh3_never_fails_the_stage(tmp_path: Path, monkeypatch, kernel):
+    # The kernel fixture writes no gc_thresh3: the limit simply cannot be read.
+    calls = _pulse(monkeypatch)
+    result = run_l2_discovery(SCOPE, _cfg(), tmp_path)
+
+    assert len(calls) == 1
+    assert result["skipped_reason"] is None
+    assert result["neighbour_table"] == {"checked": False, "gc_thresh3": None, "candidates": 254}
+    assert result["discovery_complete"] is True
+    assert result["warnings"] == []
 
 
 # --- names: hostile and truncated banners ---------------------------------

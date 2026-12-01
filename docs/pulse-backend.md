@@ -940,8 +940,15 @@ after resolution, and an evicted host is simply not there.
   DaemonSet that writes the sysctl.d file. Neighbour entries of all containers
   on the node count towards the same limit.
 
-Follow-up (pre-flight check, sizing policy, chunking):
-[Shapoclyack#612](https://github.com/onixus/Shapoclyack/issues/612).
+Before the ARP sweep the pipeline itself reads `gc_thresh3` (through the
+`NEIGH_SYSCTL_DIR` hook) and compares it with the candidate count of the
+networks it will actually sweep. When the candidates do not fit, the sweep
+still runs, but `l2_discovery.json` carries a `neighbour_table` block
+(`checked`, `gc_thresh3`, `candidates`), `discovery_complete: false` — so a
+consumer never treats `alive_hosts` as complete — and a
+`warnings[].code: "neighbour_table_overflow"` entry; an unreadable limit is
+`checked: false` and changes nothing. Sizing policy and chunking remain
+follow-ups under [Shapoclyack#612](https://github.com/onixus/Shapoclyack/issues/612).
 
 ## Nmap
 
