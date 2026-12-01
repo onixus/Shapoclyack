@@ -638,8 +638,12 @@ def test_candidates_fitting_gc_thresh3_raise_no_overflow_warning(tmp_path: Path,
     assert result["skipped_reason"] is None
 
 
-def test_unreadable_gc_thresh3_never_fails_the_stage(tmp_path: Path, monkeypatch, kernel):
-    # The kernel fixture writes no gc_thresh3: the limit simply cannot be read.
+@pytest.mark.parametrize("value", [None, "-1"])
+def test_unreadable_gc_thresh3_never_fails_the_stage(tmp_path: Path, monkeypatch, kernel, value):
+    # No gc_thresh3 file, or garbage in it (a non-positive value is not a real
+    # kernel limit): the limit simply cannot be read.
+    if value is not None:
+        _set_gc_thresh3(kernel, value)
     calls = _pulse(monkeypatch)
     result = run_l2_discovery(SCOPE, _cfg(), tmp_path)
 

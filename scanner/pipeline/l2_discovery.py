@@ -527,12 +527,14 @@ def _gc_thresh3() -> int | None:
     Above this many entries the kernel evicts them, and Pulse, reading the
     table back through ``ip -4 neigh``, silently misses hosts. Missing or
     unreadable (a non-Linux dev machine, no procfs) is not an error: the
-    check is then simply not performed.
+    check is then simply not performed. So is a non-positive value: no real
+    kernel limit is zero or negative, so such a value is garbage, not a limit.
     """
     try:
-        return int((NEIGH_SYSCTL_DIR / "default" / "gc_thresh3").read_text(encoding="utf-8").strip())
+        value = int((NEIGH_SYSCTL_DIR / "default" / "gc_thresh3").read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
         return None
+    return value if value > 0 else None
 
 
 def _neighbour_table_check(candidates: int) -> tuple[dict[str, Any], bool, list[dict[str, Any]]]:
