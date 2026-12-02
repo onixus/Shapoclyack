@@ -71,11 +71,18 @@ def test_security_headers_middleware():
     assert headers.get("cross-origin-opener-policy") == "same-origin"
     csp = headers.get("content-security-policy") or ""
     assert "default-src 'self'" in csp
-    # script-src: the static console inlines its theme bootstrap and the
-    # Next.js flight payload. style-src: Radix scroll-lock injects a <style>
-    # element at runtime, which a file-only style-src would drop.
+    # script-src is same-origin files only. The export externalizes inline
+    # scripts; style-src stays loose because Radix scroll-lock injects a
+    # <style> element at runtime.
     assert "style-src 'self' 'unsafe-inline'" in csp
-    assert "script-src 'self' 'unsafe-inline'" in csp
+    script_src = next(
+        part.strip() for part in csp.split(";") if part.strip().startswith("script-src")
+    )
+    assert script_src == "script-src 'self'"
+    assert "unsafe-inline" not in script_src
+    assert "unsafe-eval" not in script_src
+    assert "unsafe-hashes" not in csp
+    assert "x-request-id" in headers
     for path in ("/api/auth/saml/metadata", "/api/auth/saml/login"):
         missed = client.get(path)
         assert missed.status_code == 404, path

@@ -195,6 +195,16 @@ back to a lock in `localStorage`. That one is best-effort — storage writes are
 not atomic across tabs — and two tabs refreshing in the same few milliseconds
 can still sign the user out; over https the Web Lock closes it.
 
+The access token itself also stays in `localStorage` (`shapoclyack_access_token`).
+Nothing else mirrors it. A tab that lost the lock reads the token the winner
+just wrote, because calling `/api/auth/refresh` a second time spends a cookie
+the server has already rotated and ends the session. Moving the token to memory
+and passing it on a `BroadcastChannel` would miss a throttled or discarded tab
+and cause that second refresh, so this console does not. Residual risk: script
+that runs on the console origin can read the key until the access token expires
+(`OCTO_ACCESS_TOKEN_EXPIRE_MINUTES`, fifteen minutes) or the user signs out.
+The refresh cookie stays `HttpOnly`.
+
 A refresh that fails without being refused (a `503`, a `5xx`, no network) is
 not retried until the `Retry-After` it came with, or fifteen seconds, has
 passed — an API that is down is not met with a refresh per render.

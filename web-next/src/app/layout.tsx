@@ -23,8 +23,6 @@ export const metadata: Metadata = {
   description: "MSSP and Enterprise Vulnerability Management dashboard",
 };
 
-const appearanceBoot = `(function(){try{var d=document.documentElement;var next=localStorage.getItem("apex.theme");var legacy=localStorage.getItem("shapoclyack.theme");var pref=(next==="dark"||next==="light"||next==="system")?next:(legacy==="light"||legacy==="dark")?legacy:"dark";if(next!=="dark"&&next!=="light"&&next!=="system"&&(legacy==="light"||legacy==="dark")){localStorage.setItem("apex.theme",pref);}var resolved=pref;if(pref==="system"){resolved=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}d.classList.toggle("dark",resolved==="dark");d.classList.toggle("light",resolved==="light");d.dataset.theme=resolved;d.style.colorScheme=resolved;var l=localStorage.getItem("shapoclyack.locale");if(l==="ru"||l==="en")d.lang=l;}catch(e){}})();`;
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -33,7 +31,10 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: appearanceBoot }} />
+        {/* Blocking same-origin file so the saved theme is applied before
+            paint. Not inline, so script-src can stay 'self'. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="/appearance-boot.js" />
       </head>
       <body className={`${inter.variable} ${jetbrains.variable} antialiased`}>
         <Providers>{children}</Providers>

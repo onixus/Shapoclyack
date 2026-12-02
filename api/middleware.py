@@ -277,12 +277,15 @@ class SecurityHeadersMiddleware:
         self.enable_hsts = enable_hsts
         self.csp = content_security_policy or (
             "default-src 'self'; "
-            # The static console inlines its theme bootstrap and the Next.js
-            # flight payload. Radix scroll-lock (react-remove-scroll) also
-            # injects a <style> element when a dialog or select opens; a
-            # file-only style-src drops that element and the page behind the
-            # dialog keeps scrolling.
-            "script-src 'self' 'unsafe-inline'; "
+            # script-src has no 'unsafe-inline'. The static export's theme
+            # bootstrap is /appearance-boot.js, and `npm run build` moves
+            # Next's inline flight scripts into blocking files under
+            # /_next/static/csp/ (web-next/scripts/externalize-inline-scripts.mjs).
+            # style-src keeps 'unsafe-inline': Radix scroll-lock
+            # (react-remove-scroll) injects a <style> element when a dialog
+            # or select opens, and a file-only style-src drops it so the page
+            # behind the dialog keeps scrolling.
+            "script-src 'self'; "
             "style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data: blob:; "
             "font-src 'self' data:; "

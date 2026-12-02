@@ -451,8 +451,8 @@ def create_app() -> FastAPI:
     # Unmounted rather than authenticated when disabled (#319): FastAPI builds
     # the schema from the mounted routers, so the only way an installation can
     # be sure the map of its API is not served is for the routes not to exist.
-    # With a console build present the catch-all below answers these paths with
-    # the UI's own 404 page rather than 404 JSON — either way, no schema.
+    # The console catch-all must not turn that absence into index.html: /docs
+    # and /redoc stay 404, same as /openapi.json.
     docs_enabled = settings.api_docs_enabled
     app = FastAPI(
         title="Shapoclyack API",
@@ -703,6 +703,20 @@ def create_app() -> FastAPI:
                 return None
             return resolved if resolved.is_file() else None
 
+        def _console_file(path: Path) -> FileResponse:
+            """Serve a console file, pinning a script type for root JS.
+
+            ``appearance-boot.js`` is not under the ``/_next`` mount, so it
+            comes through this catch-all. ``guess_type`` is
+            ``application/octet-stream`` on an image whose MIME database has
+            no ``.js`` entry, and ``X-Content-Type-Options: nosniff`` then
+            refuses to run the theme bootstrap. A path with no file still
+            falls through to ``index.html`` below.
+            """
+            if path.suffix.lower() in {".js", ".mjs"}:
+                return FileResponse(path, media_type="text/javascript")
+            return FileResponse(path)
+
         @app.get("/{full_path:path}", include_in_schema=False)
         def spa_fallback(full_path: str) -> FileResponse:
             # The shell is not an API response. This catch-all is registered
@@ -726,16 +740,16 @@ def create_app() -> FastAPI:
                 cleaned = full_path.rstrip("/")
                 candidate = _contained_file(web_dist / cleaned)
                 if candidate is not None:
-                    return FileResponse(candidate)
+                    return _console_file(candidate)
                 html_candidate = _contained_file(web_dist / f"{cleaned}.html")
                 if html_candidate is not None:
-                    return FileResponse(html_candidate)
+                    return _console_file(html_candidate)
                 index_candidate = _contained_file(web_dist / cleaned / "index.html")
                 if index_candidate is not None:
-                    return FileResponse(index_candidate)
+                    return _console_file(index_candidate)
             # An escaping path lands here, on the SPA shell, exactly like any
             # other unknown route: the client-side router owns 404 rendering.
-            return FileResponse(web_dist / "index.html")
+            return _console_file(web_dist / "index.html")
 
     # Not middleware: an exception handler, and it has to be registered before
     # the stack below is built. ``install_request_id_middleware`` freezes the
