@@ -175,9 +175,18 @@ def test_the_lint_can_be_told_to_accept_a_different_ruff(tmp_path: Path):
 
 
 def _run_semgrep_with_stub_docker(
-    tmp_path: Path, *args: str, mount_holds_repo: bool = True
+    tmp_path: Path,
+    *args: str,
+    mount_holds_repo: bool = True,
+    report: dict | None = None,
+    extra_env: dict[str, str] | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    """Run scripts/ci-semgrep.sh against a stub ``docker`` that logs its argv."""
+    """Run scripts/ci-semgrep.sh against a stub ``docker`` that logs its argv.
+
+    ``report``, when given, is written where the script reads the JSON back:
+    ``<host-root>/<SEMGREP_JSON>``. The stub never creates that file, and a
+    missing report is a failed timeout gate, so a passing scan has to plant one.
+    """
     bindir = tmp_path / "bin"
     bindir.mkdir()
     log = tmp_path / "docker.log"
@@ -193,6 +202,17 @@ def _run_semgrep_with_stub_docker(
     stub.chmod(0o755)
 
     env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}")
+    # The developer's shell must not change the default timeout or report path
+    # these tests pin down.
+    env.pop("SEMGREP_TIMEOUT", None)
+    env.pop("SEMGREP_JSON", None)
+    if extra_env:
+        env.update(extra_env)
+    if report is not None:
+        host_root = Path(args[0]) if args else REPO_ROOT
+        destination = host_root / env.get("SEMGREP_JSON", "semgrep.json")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(json.dumps(report), encoding="utf-8")
     result = subprocess.run(
         [str(SCRIPTS / "ci-semgrep.sh"), *args],
         cwd=REPO_ROOT,
@@ -221,11 +241,31 @@ def test_the_sast_scan_refuses_a_mount_that_does_not_hold_the_repository(tmp_pat
 
 
 def test_the_sast_scan_mounts_the_root_it_is_given(tmp_path: Path):
-    result, calls = _run_semgrep_with_stub_docker(tmp_path, "/host/workspace")
+    host = tmp_path / "workspace"
+    host.mkdir()
+    result, calls = _run_semgrep_with_stub_docker(
+        tmp_path,
+        str(host),
+        report={"results": [], "errors": []},
+    )
     assert result.returncode == 0, result.stderr
     assert calls, "the script ran no docker command"
-    assert all("-v /host/workspace:/src" in call for call in calls)
-    assert sum("semgrep scan" in call for call in calls) == 2, "both passes have to run"
+    assert all(f"-v {host}:/src" in call for call in calls)
+    scans = [call for call in calls if "semgrep scan" in call]
+    assert len(scans) == 2, "both passes have to run"
+    for call in scans:
+        assert "--metrics=off" in call
+        assert "--timeout 60" in call
+        assert "--config p/security-audit" in call
+        assert "--config p/secrets" in call
+        assert "--config p/python" in call
+        assert "semgrep/semgrep:1.177.0@sha256:acaac22ffc7b7cc5926de0751b223bce0b2491c33d18422fa72f632c78d81198" in call
+    assert "--no-error" in scans[0]
+    assert "--json" in scans[0]
+    assert "--output semgrep.json" in scans[0]
+    assert "--severity ERROR" in scans[1] and "--error" in scans[1]
+    assert "--no-error" not in scans[1]
+    assert "--json" not in scans[1]
 
 
 _PIPELINES = {
@@ -280,6 +320,221 @@ def test_npm_audit_uses_the_official_registry_and_fails_closed():
     assert "ci-npm-audit.sh" in (SCRIPTS / "ci-web.sh").read_text(encoding="utf-8")
     assert "scripts/ci-npm-audit.sh" in PR_GATE_WORKFLOW
     assert "scripts/ci-npm-audit.sh" in CI_WORKFLOW or "ci-web.sh" in CI_WORKFLOW
+
+
+def _semgrep_gate(tmp_path: Path, payload: object) -> subprocess.CompletedProcess[str]:
+    report = tmp_path / "semgrep.json"
+    report.write_text(json.dumps(payload), encoding="utf-8")
+    return subprocess.run(
+        [sys.executable, str(SCRIPTS / "semgrep_timeout_gate.py"), str(report)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_semgrep_timeout_gate_names_the_path_and_rule_without_the_report(tmp_path: Path):
+    sentinel = "HUGE_REPORT_BLOB_" + ("x" * 20000)
+    result = _semgrep_gate(
+        tmp_path,
+        {
+            "results": [{"extra": {"message": sentinel}}],
+            "errors": [
+                {
+                    "type": "Syntax error",
+                    "path": "charts/templates/parse-me.yaml",
+                    "message": "yaml parse is expected and must not fail the gate",
+                },
+                {
+                    "code": 2,
+                    "level": "warn",
+                    "type": "Timeout",
+                    "path": "api/db/models.py",
+                    "rule_id": "python.lang.security.audit.dangerous-system-call-tainted-env-args",
+                    "message": sentinel,
+                },
+            ],
+        },
+    )
+    assert result.returncode != 0
+    assert "api/db/models.py" in result.stderr
+    assert "python.lang.security.audit.dangerous-system-call-tainted-env-args" in result.stderr
+    assert sentinel not in result.stderr
+    assert sentinel not in result.stdout
+    assert len(result.stderr) < 2000
+
+
+def test_semgrep_timeout_gate_passes_a_report_with_only_parse_errors(tmp_path: Path):
+    # Semgrep 1.177 writes a data-carrying variant as ["PartialParsing", [spans]].
+    # That shape must not raise, and must not fail the build.
+    result = _semgrep_gate(
+        tmp_path,
+        {
+            "results": [],
+            "errors": [
+                {"type": "Syntax error", "path": "vendor/tool.yaml", "message": "bad yaml"},
+                {"type": "Other syntax error", "path": "charts/shapoclyack/templates/job.yaml"},
+                {"type": {"PartialParsing": []}, "path": "k8s/helm/templates/x.yaml"},
+                {
+                    "type": [
+                        "PartialParsing",
+                        [
+                            {
+                                "path": "web-next/src/components/agent/agent-details-drawer.tsx",
+                                "start": {"line": 285, "col": 28, "offset": 0},
+                                "end": {"line": 285, "col": 36, "offset": 8},
+                            }
+                        ],
+                    ],
+                    "path": "web-next/src/components/agent/agent-details-drawer.tsx",
+                    "message": "`& Labels` was unexpected",
+                },
+            ],
+        },
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+
+
+def test_semgrep_timeout_gate_passes_when_there_are_no_errors(tmp_path: Path):
+    assert _semgrep_gate(tmp_path, {"results": [], "errors": []}).returncode == 0
+    assert _semgrep_gate(tmp_path, {"results": []}).returncode == 0
+
+
+def test_semgrep_timeout_gate_rejects_a_timeout_encoded_as_a_variant_list(tmp_path: Path):
+    result = _semgrep_gate(
+        tmp_path,
+        {
+            "errors": [
+                {
+                    "type": ["Timeout", []],
+                    "path": "api/db/models.py",
+                    "rule_id": "python.lang.security.audit.dangerous-system-call-tainted-env-args",
+                }
+            ]
+        },
+    )
+    assert result.returncode != 0
+    assert "api/db/models.py" in result.stderr
+    assert "python.lang.security.audit.dangerous-system-call-tainted-env-args" in result.stderr
+
+
+def test_semgrep_timeout_gate_rejects_an_interfile_timeout(tmp_path: Path):
+    result = _semgrep_gate(
+        tmp_path,
+        {
+            "errors": [
+                {
+                    "type": "TimeoutDuringInterfile",
+                    "path": "api/db/models.py",
+                    "rule_id": "python.lang.security.audit.dangerous-system-call-tainted-env-args",
+                }
+            ]
+        },
+    )
+    assert result.returncode != 0
+    assert "api/db/models.py" in result.stderr
+    assert "python.lang.security.audit.dangerous-system-call-tainted-env-args" in result.stderr
+
+
+def test_semgrep_timeout_gate_rejects_an_unreadable_report(tmp_path: Path):
+    missing = tmp_path / "no-such.json"
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "semgrep_timeout_gate.py"), str(missing)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert str(missing) in result.stderr
+
+    broken = tmp_path / "broken.json"
+    broken.write_text("{", encoding="utf-8")
+    broken_result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "semgrep_timeout_gate.py"), str(broken)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert broken_result.returncode != 0
+    assert str(broken) in broken_result.stderr
+
+
+def test_the_sast_scan_fails_when_the_report_has_a_timeout(tmp_path: Path):
+    """The docker stub exits 0, which is what ``--no-error`` does on a timeout."""
+    host = tmp_path / "workspace"
+    host.mkdir()
+    sentinel = "HUGE_REPORT_BLOB_" + ("y" * 20000)
+    result, calls = _run_semgrep_with_stub_docker(
+        tmp_path,
+        str(host),
+        report={
+            "results": [{"check_id": "unused", "extra": {"message": sentinel}}],
+            "errors": [
+                {
+                    "type": "Syntax error",
+                    "path": "charts/templates/parse-me.yaml",
+                    "message": sentinel,
+                },
+                {
+                    "type": "Timeout",
+                    "path": "api/db/models.py",
+                    "rule_id": "python.lang.security.audit.dangerous-system-call-tainted-env-args",
+                    "message": sentinel,
+                },
+            ],
+        },
+    )
+    assert result.returncode != 0
+    assert "api/db/models.py" in result.stderr
+    assert "python.lang.security.audit.dangerous-system-call-tainted-env-args" in result.stderr
+    assert sentinel not in result.stderr
+    assert sentinel not in result.stdout
+    assert len(result.stderr) < 4000
+    assert sum("semgrep scan" in call for call in calls) == 2, "the ERROR pass still runs"
+
+
+def test_the_sast_scan_accepts_a_report_whose_only_errors_are_parse_errors(tmp_path: Path):
+    host = tmp_path / "workspace"
+    host.mkdir()
+    result, calls = _run_semgrep_with_stub_docker(
+        tmp_path,
+        str(host),
+        report={
+            "errors": [
+                {"type": "Syntax error", "path": "vendor/helm/templates/job.yaml", "message": "bad"},
+            ]
+        },
+    )
+    assert result.returncode == 0, result.stderr
+    assert sum("semgrep scan" in call for call in calls) == 2
+
+
+def test_the_sast_scan_refuses_an_unlimited_rule_timeout(tmp_path: Path):
+    result, calls = _run_semgrep_with_stub_docker(
+        tmp_path,
+        extra_env={"SEMGREP_TIMEOUT": "0"},
+    )
+    assert result.returncode != 0
+    assert "SEMGREP_TIMEOUT" in result.stderr
+    assert not any("semgrep scan" in call for call in calls)
+
+
+def test_the_sast_scan_honours_a_bounded_timeout_override(tmp_path: Path):
+    host = tmp_path / "workspace"
+    host.mkdir()
+    result, calls = _run_semgrep_with_stub_docker(
+        tmp_path,
+        str(host),
+        report={"errors": []},
+        extra_env={"SEMGREP_TIMEOUT": "45"},
+    )
+    assert result.returncode == 0, result.stderr
+    scans = [call for call in calls if "semgrep scan" in call]
+    assert len(scans) == 2
+    assert all("--timeout 45" in call for call in scans)
+    assert "--no-error" in scans[0]
+    assert "--severity ERROR" in scans[1] and "--error" in scans[1]
 
 
 def test_ruff_targets_the_oldest_python_the_matrix_runs():
