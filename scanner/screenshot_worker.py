@@ -15,11 +15,18 @@ raw-socket capabilities.
 ``X-Screenshot-Token``). ``GET /healthz`` stays open for probes. An empty
 token rejects every capture (fail closed).
 
-Navigation stays on the requested host:port: in-flight document redirects to
-another host or port are aborted, and a final URL that drifted fails as
-``capture_failed`` (SSRF via 302 to metadata/internal hosts). Scheme may flip
+The main document stays on the requested host:port. Scheme may flip
 http↔https only when the numeric port is unchanged (default 80 vs 443 is a
-port change).
+port change). A redirect that leaves that host:port is ``capture_failed``.
+
+Every Chromium request, not only navigation, is checked again. Subresources
+may stay on the approved host:port (including an RFC1918 scan target) or go
+to a public address. Loopback, link-local, metadata, multicast, unspecified,
+and broadcast destinations are refused, including IPv4-mapped and NAT64
+forms of those addresses. Hostname comparison is not treated as a DNS pin:
+Chromium is forced through a loopback proxy that resolves each connection
+and dials the address it just checked. QUIC and WebRTC are disabled so they
+cannot bypass that proxy. Proxy or resolver failure is ``capture_failed``.
 
 HONESTY: redaction covers obvious form fields only (the shared
 ``REDACT_SCRIPT``). Unredacted pixels are never returned. Errors are the
@@ -41,6 +48,12 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from scanner.pipeline.screenshots import REDACT_SCRIPT
+from scanner.screenshot_proxy import (
+    CaptureProxy,
+    browser_request_allowed,
+    initial_host_forbidden,
+    target_host_port,
+)
 
 LOG = logging.getLogger("shapoclyack.screenshot_worker")
 
@@ -92,8 +105,20 @@ def worker_token() -> str:
 
 
 def chromium_args() -> list[str]:
-    """Headless launch args. ``--no-sandbox`` only when the container asks."""
-    args = ["--disable-dev-shm-usage"]
+    """Headless launch args. ``--no-sandbox`` only when the container asks.
+
+    QUIC, WebRTC, and DNS prefetch are disabled because they can leave the
+    HTTP proxy. ``--no-sandbox`` is still not added unless the container sets
+    ``SCREENSHOT_WORKER_NO_SANDBOX=1``.
+    """
+    args = [
+        "--disable-dev-shm-usage",
+        "--disable-quic",
+        "--disable-webrtc",
+        "--dns-prefetch-disable",
+        "--disable-background-networking",
+        "--disable-features=WebRTC,DnsOverHttps,PrefetchPrivacyChanges",
+    ]
     if no_sandbox():
         args.append("--no-sandbox")
     return args
@@ -117,23 +142,22 @@ def validate_capture_url(url: str) -> str:
         raise WorkerError(400, "invalid_url")
     if not parts.hostname:
         raise WorkerError(400, "invalid_url")
+    try:
+        if parts.port is not None and not 1 <= parts.port <= 65535:
+            raise WorkerError(400, "invalid_url")
+    except ValueError as exc:
+        raise WorkerError(400, "invalid_url") from exc
+    if initial_host_forbidden(parts.hostname):
+        raise WorkerError(400, "invalid_url")
     return url
 
 
 def navigation_host_port(url: str) -> tuple[str, int]:
     """Host and effective port for redirect pinning (scheme may differ)."""
-    try:
-        parts = urlsplit(url)
-    except ValueError as exc:
-        raise WorkerError(200, "capture_failed") from exc
-    if parts.scheme not in ("http", "https") or not parts.hostname:
+    parsed = target_host_port(url)
+    if parsed is None:
         raise WorkerError(200, "capture_failed")
-    host = parts.hostname.lower()
-    if parts.port is not None:
-        port = parts.port
-    else:
-        port = 443 if parts.scheme == "https" else 80
-    return host, port
+    return parsed
 
 
 def same_navigation_target(requested: str, candidate: str) -> bool:
@@ -207,51 +231,85 @@ def capture_authorized(headers: Any) -> bool:
     return secrets.compare_digest(provided, expected)
 
 
+def _is_main_navigation(request: Any, page: Any) -> bool:
+    """Unknown navigations are the main document. Iframes are subresources."""
+    is_nav = bool(getattr(request, "is_navigation_request", lambda: False)())
+    if not is_nav:
+        return False
+    frame = getattr(request, "frame", None)
+    main = getattr(page, "main_frame", None)
+    if frame is None or main is None:
+        return True
+    return frame == main
+
+
 def _playwright_capture(
     url: str, timeout: float, verify_tls: bool
 ) -> tuple[bytes, int]:
     """Navigate, redact, screenshot. Playwright is imported only here.
 
-    Document navigations (including 302 hops) must stay on the requested
-    host:port; scheme may flip between http and https.
+    The proxy starts before the browser. If it cannot bind, the capture
+    fails closed and Chromium is not launched. The proxy is closed even
+    when navigation or the browser raises.
     """
-    from playwright.sync_api import sync_playwright
-
-    timeout_ms = int(timeout * 1000)
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True, args=chromium_args())
+    proxy = CaptureProxy(url, timeout=timeout, worker_token=worker_token())
+    try:
         try:
-            page = browser.new_page(
-                ignore_https_errors=not verify_tls,
-                viewport=VIEWPORT,
-            )
+            proxy.start()
+        except Exception as exc:
+            raise WorkerError(200, "capture_failed") from exc
+        from playwright.sync_api import sync_playwright
 
-            def _guard_route(route: Any) -> None:
-                request = route.request
-                is_nav = bool(getattr(request, "is_navigation_request", lambda: False)())
-                if is_nav and not same_navigation_target(url, request.url):
-                    route.abort()
-                    return
-                route.continue_()
-
-            page.route("**/*", _guard_route)
+        timeout_ms = int(timeout * 1000)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, args=chromium_args())
             try:
-                response = page.goto(
-                    url, wait_until="domcontentloaded", timeout=timeout_ms
+                page = browser.new_page(
+                    ignore_https_errors=not verify_tls,
+                    viewport=VIEWPORT,
+                    proxy=proxy.playwright_proxy(),
                 )
-            except Exception as exc:
-                raise WorkerError(200, "capture_failed") from exc
-            if not same_navigation_target(url, page.url):
-                raise WorkerError(200, "capture_failed")
-            if response is not None and not same_navigation_target(url, response.url):
-                raise WorkerError(200, "capture_failed")
-            redacted = int(page.evaluate(REDACT_SCRIPT) or 0)
-            png = page.screenshot(full_page=False, type="png")
-        finally:
-            browser.close()
-    if not isinstance(png, (bytes, bytearray)) or not png:
-        raise WorkerError(200, "capture_failed")
-    return bytes(png), redacted
+
+                def _guard_route(route: Any) -> None:
+                    request = route.request
+                    allowed = browser_request_allowed(
+                        url,
+                        getattr(request, "url", ""),
+                        main_navigation=_is_main_navigation(request, page),
+                    )
+                    if not allowed:
+                        route.abort()
+                        return
+                    route.continue_()
+
+                page.route("**/*", _guard_route)
+                try:
+                    response = page.goto(
+                        url, wait_until="domcontentloaded", timeout=timeout_ms
+                    )
+                except WorkerError:
+                    raise
+                except Exception as exc:
+                    raise WorkerError(200, "capture_failed") from exc
+                if not same_navigation_target(url, page.url):
+                    raise WorkerError(200, "capture_failed")
+                if response is not None and not same_navigation_target(url, response.url):
+                    raise WorkerError(200, "capture_failed")
+                redacted = int(page.evaluate(REDACT_SCRIPT) or 0)
+                png = page.screenshot(full_page=False, type="png")
+            finally:
+                browser.close()
+        if not isinstance(png, (bytes, bytearray)) or not png:
+            raise WorkerError(200, "capture_failed")
+        return bytes(png), redacted
+    except WorkerError:
+        raise
+    except AssertionError:
+        raise
+    except Exception as exc:
+        raise WorkerError(200, "capture_failed") from exc
+    finally:
+        proxy.close()
 
 
 def handle_capture(

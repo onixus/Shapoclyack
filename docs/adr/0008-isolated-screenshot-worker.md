@@ -64,11 +64,34 @@ separate screenshot-worker process. The scanner image stays browser-free.
   cap. The worker may run a small thread pool but must not browse a URL the
   scanner did not send.
 - Reject URLs that are not `http` or `https`, or that carry userinfo.
-- Pin navigation to the requested host:port (scheme may flip http↔https only
-  when the numeric port is unchanged; default 80 vs 443 counts as a change).
-  Abort in-flight document redirects that leave that host:port; if the final
-  URL still differs, return `capture_failed`. This stops SSRF via 302 to
-  metadata or other internal hosts while the worker has egress.
+- Every capture uses a mandatory per-capture proxy on `127.0.0.1` with a
+  fresh password (`scanner/screenshot_proxy.py`). Chromium is launched only
+  after the proxy binds, and only with that proxy. If the proxy fails to
+  bind, the capture is `capture_failed` and Chromium is not started. The
+  proxy closes when the capture ends.
+- The proxy is what dials. It resolves DNS itself and connects to an address
+  it has already classified. A hostname check in the browser is not a pin: a
+  name can pass an earlier lookup with a public answer and still be refused
+  when the connect lookup returns link-local or metadata. Any forbidden
+  address in the answer set rejects the connection, including a public answer
+  mixed with metadata.
+- The browser keeps the original Host header. For TLS the proxy tunnels
+  (`CONNECT`) and does not terminate TLS, so the original SNI is unchanged.
+- `page.route` checks every request, including subresources (image, script,
+  stylesheet, fetch, iframe). The main document stays on the approved
+  host:port (scheme may flip http↔https only when the numeric port is
+  unchanged; default 80 vs 443 counts as a change). A redirect that leaves
+  that host:port is `capture_failed`. A subresource may stay on that
+  host:port, including an RFC1918 scan target, or go to a public address. A
+  cross-host hostname is allowed through to the proxy, which is what resolves
+  it. Loopback, link-local, unspecified, multicast, and the known metadata
+  addresses are refused, including IPv4-mapped and NAT64 forms.
+- Chromium is launched with QUIC, WebRTC, and DNS prefetch disabled
+  (`--disable-quic`, `--disable-webrtc`, `--dns-prefetch-disable`, and
+  `WebRTC` / `DnsOverHttps` / `PrefetchPrivacyChanges`). Those paths can
+  leave an HTTP proxy.
+- The unit suite does not launch Chromium. It drives the proxy and the worker
+  with fakes. A passing unit run is not a browser integration run.
 - Authenticate `POST /capture` with `OCTO_SCREENSHOT_WORKER_TOKEN` (`Authorization: Bearer …` or `X-Screenshot-Token`). `GET /healthz` stays open for probes. An empty token refuses every capture (fail closed). Wire the same Secret (`shapoclyack-screenshot-worker` key `token`) into the worker and the scanner clients; the base ships an empty placeholder so screenshots can stay disabled without minting a value.
 
 ### Scanner stage
@@ -100,11 +123,25 @@ New base component `k8s/shapoclyack/base/screenshot-worker/`:
 - Deployment, 1 replica, port 8077, non-root, read-only root, drop ALL
   capabilities, no NET_RAW/NET_ADMIN, `/tmp` emptyDir for the browser profile.
 - Service `shapoclyack-screenshot-worker` in `network-scan`.
-- NetworkPolicy: ingress only from `scanner-executor` pods is not possible
-  across namespaces. Allow ingress from pods in `network-scan-executor`
-  (namespace selector) on TCP 8077, and egress to anywhere except the
-  cluster's datastore ports are already denied by existing policies. Document
-  that the worker must reach the same targets the executor scans.
+- NetworkPolicy `shapoclyack-screenshot-worker-ingress`: ingress on TCP 8077
+  from namespace `network-scan-executor` (a podSelector cannot cross
+  namespaces) and from the local-scan Job labels in `network-scan`. Egress is
+  defense in depth for the proxy, not a replacement and not a substitute for
+  the datastores' own ingress policies. It allows DNS (UDP/TCP 53 to pods in
+  any namespace, plus NodeLocal DNSCache `169.254.20.10`) and TCP to scan
+  targets. `ipBlock.except` drops `0.0.0.0/8`, IPv4 link-local
+  `169.254.0.0/16`, Alibaba IMDS `100.100.100.200/32`, IPv6 unspecified
+  `::/128`, IPv6 link-local `fe80::/10`, and AWS IPv6 IMDS `fd00:ec2::254/128`
+  from those wide rules only. RFC1918, the rest of CGNAT, and IPv6 ULA stay
+  open because private scan targets are required; those ranges overlap
+  cluster CIDRs, so the policy does not isolate the worker from in-cluster
+  services. Loopback is not carved out: the proxy binds `127.0.0.1`, and
+  NetworkPolicy does not see `lo` consistently (a CNI that did would
+  black-hole the proxy). `except` is not a global deny and is not honored the
+  same way on every CNI. An IPv4-only CNI may ignore the `::/0` rule. A CNI
+  that ignores NetworkPolicy enforces none of it. The Helm chart copies this
+  spec and renders it only when the worker and `networkPolicy` are both
+  enabled; the worker stays off by default.
 - Executor env `SCREENSHOT_WORKER_URL=http://shapoclyack-screenshot-worker.network-scan.svc:8077`.
 - Local-scan Job gets the same env, pointing at the in-cluster Service.
 - Do not add the worker container to the scanner StatefulSet.

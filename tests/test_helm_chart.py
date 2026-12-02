@@ -371,6 +371,26 @@ def test_network_policy_switch_removes_exactly_the_policies(tools):
     assert _kinds(_render("--set", "networkPolicy.enabled=false"), "NetworkPolicy") == []
 
 
+def test_screenshot_worker_policy_matches_base_and_is_off_by_default(tools):
+    """The chart copies base/screenshot-worker/networkpolicy.yaml and does not
+    render it until the worker is enabled. networkPolicy.enabled=false still
+    drops it with the other policies."""
+    assert not any(
+        d["metadata"]["name"] == "shapoclyack-screenshot-worker-ingress"
+        for d in _kinds(_render(), "NetworkPolicy")
+    )
+    rendered = [
+        d
+        for d in _kinds(_render("--set", "screenshotWorker.enabled=true"), "NetworkPolicy")
+        if d["metadata"]["name"] == "shapoclyack-screenshot-worker-ingress"
+    ]
+    assert len(rendered) == 1
+    base = yaml.safe_load((BASE / "screenshot-worker" / "networkpolicy.yaml").read_text(encoding="utf-8"))
+    assert rendered[0]["spec"] == base["spec"]
+    off = _render("--set", "screenshotWorker.enabled=true", "--set", "networkPolicy.enabled=false")
+    assert _kinds(off, "NetworkPolicy") == []
+
+
 def test_existing_secret_replaces_the_placeholder_and_is_what_pods_read(tools):
     docs = _render("--set", "existingSecrets.api=my-api-creds")
     assert "shapoclyack-api" not in {d["metadata"]["name"] for d in _kinds(docs, "Secret")}
