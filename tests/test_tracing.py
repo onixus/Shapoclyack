@@ -19,16 +19,14 @@ def test_configure_is_noop_without_endpoint(tmp_path: Path):
 
 
 def test_configure_with_injected_exporter_starts_provider(tmp_path: Path):
+    from fastapi import FastAPI
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-
-    class _App:
-        def add_middleware(self, *args, **kwargs):
-            return None
 
     settings = make_settings(tmp_path)
     exporter = InMemorySpanExporter()
     try:
-        assert tracing.configure(_App(), settings, exporter=exporter) is True
+        # 0.66b2 instruments via FastAPI.build_middleware_stack, not add_middleware.
+        assert tracing.configure(FastAPI(), settings, exporter=exporter) is True
     finally:
         tracing.shutdown()
 
@@ -57,16 +55,13 @@ def test_sampler_ratio_is_clamped_and_parent_based(tmp_path: Path, monkeypatch):
 
 
 def test_configured_provider_uses_the_ratio(tmp_path: Path):
+    from fastapi import FastAPI
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
     from opentelemetry.sdk.trace.sampling import ParentBased
 
-    class _App:
-        def add_middleware(self, *args, **kwargs):
-            return None
-
     settings = make_settings(tmp_path, otel_traces_sampler_ratio=0.25)
     try:
-        assert tracing.configure(_App(), settings, exporter=InMemorySpanExporter()) is True
+        assert tracing.configure(FastAPI(), settings, exporter=InMemorySpanExporter()) is True
         sampler = tracing._provider.sampler
         assert isinstance(sampler, ParentBased)
         assert "0.25" in sampler.get_description()

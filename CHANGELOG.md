@@ -4,6 +4,18 @@ All notable changes to Shapoclyack are documented in this file.
 
 ## Unreleased
 
+### Security
+
+- `fpdf2` 2.8.7 → 2.8.8 (CVE-2026-114610, CVE-2026-114609). `PyJWT` 2.14.0 →
+  2.15.0 (PYSEC-2026-4141 / CVE-2026-101918, PYSEC-2026-4183 / CVE-2026-102275).
+  OpenTelemetry API, SDK and OTLP HTTP exporter 1.31.1 → 1.45.2, FastAPI
+  instrumentation 0.52b1 → 0.66b2 (CVE-2026-114603, CVE-2026-126360). The SDK
+  pin requires `opentelemetry-semantic-conventions==0.66b2`, so the rest of
+  that family moves with it. Python 3.11 and 3.12 stay supported.
+  Instrumentation 0.66b2 wraps `build_middleware_stack`, and API 1.45 ignores
+  a second global `TracerProvider`; `tracing.configure` passes the provider
+  it built into `FastAPIInstrumentor.instrument_app`.
+
 ## [0.51-1129] — 2026-11-29
 
 Stable release cut from `main` at `30241a78` (after PR #692). It succeeds

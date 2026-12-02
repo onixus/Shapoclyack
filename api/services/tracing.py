@@ -56,9 +56,12 @@ def configure(app: Any, settings: Settings, *, exporter: Any | None = None) -> b
     else:
         provider.add_span_processor(SimpleSpanProcessor(exporter))
     trace.set_tracer_provider(provider)
+    # 1.45+ ignores a second global provider. Hand this one to the instrumentor
+    # so a later configure (tests, a second app) still exports to it.
     FastAPIInstrumentor.instrument_app(
         app,
         excluded_urls="health,/metrics,/api/health",
+        tracer_provider=provider,
     )
     _provider = provider
     LOG.info(
