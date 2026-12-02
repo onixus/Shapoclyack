@@ -1,0 +1,17 @@
+# GitHub Actions only. Python, npm, Go and image pins stay on Renovate
+# (.github/renovate.json5): Dependabot does not regenerate the hashed locks
+# or the digest pins that live outside Dockerfiles. Weekly, and capped, so
+# action bumps stay reviewable next to Renovate's monthly Actions group.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    groups:
+      github-actions:
+        patterns:
+          - "*"

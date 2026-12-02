@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = REPO_ROOT / "scripts"
@@ -448,3 +449,94 @@ def test_ci_fails_when_passing_assertions_hide_unhandled_errors(tmp_path, failur
             for line in (tmp_path / "nested-junit-timings.jsonl").read_text().splitlines()
         ]
         assert any(record.get("outcome") == "failed" for record in records)
+
+
+# --- GitHub Actions pins ---------------------------------------------------
+#
+# A tag such as actions/checkout@v4 is a name the publisher can move. The
+# release workflow already pins third-party actions to a commit SHA and keeps
+# the release in a comment; every other external uses: follows that. A local
+# ./.github/actions/... step is this repository, so it stays a path.
+
+_ACTION_GLOBS = ("*.yml", "*.yaml")
+_USES_LINE = re.compile(r"^(\s*)(?:-\s*)?uses:\s*(\S+)(?:\s+#\s*(\S.*?))?\s*$")
+_PINNED_ACTION = re.compile(r"^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+@[0-9a-f]{40}$")
+_VERSION_COMMENT = re.compile(r"^v\d+(?:\.\d+)*$")
+
+
+def _action_definition_files() -> list[Path]:
+    workflows = REPO_ROOT / ".github" / "workflows"
+    actions = REPO_ROOT / ".github" / "actions"
+    files: list[Path] = []
+    for pattern in _ACTION_GLOBS:
+        files.extend(workflows.glob(pattern))
+        files.extend(actions.rglob(f"action{pattern[1:]}"))
+    return sorted(files)
+
+
+def _uses_values(node: object) -> list[str]:
+    found: list[str] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "uses":
+                if not isinstance(value, str):
+                    raise AssertionError(f"uses: is not a string ({value!r})")
+                found.append(value)
+            else:
+                found.extend(_uses_values(value))
+    elif isinstance(node, list):
+        for item in node:
+            found.extend(_uses_values(item))
+    return found
+
+
+def _action_pin_problems(text: str) -> list[str]:
+    """Mutable external refs, and pinned refs with no release comment."""
+    problems: list[str] = []
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("#"):
+            continue
+        match = _USES_LINE.match(line)
+        if match is None:
+            if re.match(r"^\s*(?:-\s*)?uses:\s*", line):
+                problems.append(f"{lineno}: unreadable uses")
+            continue
+        ref, comment = match.group(2), match.group(3)
+        if ref.startswith("./"):
+            continue
+        if _PINNED_ACTION.fullmatch(ref) is None:
+            problems.append(f"{lineno}: mutable action ref {ref}")
+            continue
+        token = comment.split()[0] if comment else ""
+        if _VERSION_COMMENT.fullmatch(token) is None:
+            problems.append(f"{lineno}: {ref} needs a version comment (# v1.2.3)")
+    return problems
+
+
+def test_external_actions_are_pinned_to_commits():
+    files = _action_definition_files()
+    assert files, "expected workflow and composite action files"
+    problems: list[str] = []
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        relative = path.relative_to(REPO_ROOT)
+        declared = _uses_values(yaml.safe_load(text))
+        lined = [
+            match.group(2)
+            for line in text.splitlines()
+            if not line.lstrip().startswith("#")
+            for match in [_USES_LINE.match(line)]
+            if match is not None
+        ]
+        if sorted(declared) != sorted(lined):
+            problems.append(f"{relative}: uses: is not a single line")
+        problems.extend(f"{relative}:{item}" for item in _action_pin_problems(text))
+    assert not problems, "unpinned actions:\n" + "\n".join(problems)
+
+
+def test_action_pin_rule_rejects_tags_and_allows_local_actions():
+    checkout = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+    assert _action_pin_problems("      - uses: actions/checkout@v4\n")
+    assert _action_pin_problems("        uses: ./.github/actions/synthetic-load-test\n") == []
+    assert _action_pin_problems(f"      - uses: {checkout} # v4.4.0\n") == []
+    assert _action_pin_problems(f"      - uses: {checkout}\n")
