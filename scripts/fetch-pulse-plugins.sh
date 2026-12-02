@@ -17,7 +17,14 @@
 #
 # PULSE_PLUGINS_REPO overrides the official URL (https, ssh, file or
 # git@host:path). PULSE_PLUGINS_REF is required: there is no floating branch.
-# PULSE_PLUGINS_COMMIT, when set, is the commit that ref must resolve to.
+# PULSE_PLUGINS_COMMIT is required when REF is a branch or tag: the full
+# 40-character commit that ref must resolve to. A REF that is already that
+# commit is checked exactly after fetch and does not need COMMIT. A missing
+# pin is refused before git runs. An old invocation that names only a tag or
+# branch fails and names the pin; it does not fetch.
+# SHAPO_PULSE_ALLOW_MUTABLE_REFS=1 allows a moving ref for local development
+# only. Any other value is refused. Do not set it on a sensor, in Kubernetes,
+# in Helm, or in an air-gapped install.
 #
 # Several repositories, official and your own. List the one you trust first.
 # A later file cannot replace an earlier name. Either a JSON file:

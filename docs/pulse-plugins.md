@@ -65,9 +65,27 @@ admin, `PUT /api/config`). Saving there records an installation override for
 scans that run on the API host. A sensor is not sent the directory or the
 list: it keeps the directory and the receipt installed on that sensor.
 When `plugin_sources` is non-empty, a run whose directory receipt is a
-different set does not load the plugins. An empty `commit` accepts the commit
-the fetch resolved; a set `commit` refuses a moved tag. The fetch stages the
-tree beside the destination when that parent is writable, and inside the
+different set does not load the plugins. A branch or tag must name `commit`,
+the full 40-character id that ref must resolve to. A ref that is itself that
+id is enough, and the fetch checks it exactly after fetch. A mismatch, or a
+missing pin, refuses the install before trusting the tree; a missing pin is
+refused before git runs. `SHAPO_PULSE_ALLOW_MUTABLE_REFS=1` is the only
+opt-in that accepts a moving branch or tag, and only for a local development
+checkout. Any other value is refused. The opt-in is not inferred from the
+host name or the working directory. Kubernetes, Helm and an air-gapped
+install do not set it.
+
+With that opt-in, an empty `commit` still accepts the commit the fetch
+resolved. Without it, an empty `commit` is not a pin. A run whose
+`plugin_sources` list is non-empty then loads no plugins, including when
+`.shapoclyack-plugins.json` already records the commit that was fetched.
+Copy that id into `commit` (or use it as `ref`). The files stay; a new fetch
+is not required. An empty `plugin_sources` list is unchanged, and a saved row
+with an empty `commit` still validates. Do not set
+`SHAPO_PULSE_ALLOW_MUTABLE_REFS` on a sensor or in a cluster to turn the
+plugins back on. A set `commit` that differs from the receipt is refused
+either way. The fetch stages the tree beside the
+destination when that parent is writable, and inside the
 destination when it is a mount or the parent cannot be written. It swaps the
 tree in only after every source has been checked out. A failed swap puts the
 previous files back. `OCTO_HTTPS_PROXY`, `OCTO_HTTP_PROXY`,

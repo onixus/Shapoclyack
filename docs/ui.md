@@ -1351,7 +1351,7 @@ The scanner configurator on `/system` edits two installation settings:
 | Path | What the field does |
 |---|---|
 | `service_probe.pulse.plugins_dir` | Directory of `*.rhai` files. Empty keeps the usual order: `OCTO_PULSE_PLUGINS_DIR`, otherwise the checkout under `scanner/pipeline/pulse_data/plugins` when those files are present, otherwise `/var/lib/shapoclyack/pulse-plugins` |
-| `service_probe.pulse.plugin_sources` | Git repositories `scripts/fetch-pulse-plugins.sh` installs into that directory. Each row is a name, a repository URL, a ref, an optional 40-character commit and an optional directory inside the repository |
+| `service_probe.pulse.plugin_sources` | Git repositories `scripts/fetch-pulse-plugins.sh` installs into that directory. Each row is a name, a repository URL, a ref, the 40-character commit that ref must resolve to (omit it only when ref is that full commit), and an optional directory inside the repository. A branch or tag without that commit is refused. A cluster install does not set the local-development opt-in |
 
 An empty source list does not require a fetch receipt. A non-empty list must
 match `.shapoclyack-plugins.json` in the directory, or the run loads no

@@ -82,7 +82,13 @@ FTP, services that cannot start TLS, SMB/RDP/VNC reachability, HTTP TRACE over
 plain HTTP. The scripts are not in the image. A checkout uses
 `scanner/pipeline/pulse_data/plugins/`; an image uses
 `/var/lib/shapoclyack/pulse-plugins` after `scripts/fetch-pulse-plugins.sh`.
-Further git repositories are `plugin_sources` (not a per-profile setting).
+That fetch pins every source to a full commit: `PULSE_PLUGINS_COMMIT` when
+the ref is a tag or branch, or a full commit as the ref. A mismatch is
+refused. Kubernetes and Helm installs do not set
+`SHAPO_PULSE_ALLOW_MUTABLE_REFS` (local development only, and only the exact
+value `1`). Further git repositories are `plugin_sources` (not a per-profile
+setting). Each branch or tag in that list needs the same 40-character
+`commit`.
 The System page edits the directory and that list for the API host
 ([console](ui.md#pulse-plugin-repositories)). A sensor job does not
 receive them.

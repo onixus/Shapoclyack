@@ -637,7 +637,10 @@ replica puts them in object storage instead
 `overlays/airgap` is `base` + `base/enrichment` + `base/enrichment-bundle`:
 every image from an internal registry, the pull secret on every pod, and the
 enrichment data installed from an offline bundle by a CronJob instead of
-fetched. The procedure is [docs/air-gap.md](../docs/air-gap.md).
+fetched. Pulse Rhai plugins are not in the image: fetch them with a full
+commit pin (`PULSE_PLUGINS_COMMIT`, or a full commit as `PULSE_PLUGINS_REF`)
+and do not set `SHAPO_PULSE_ALLOW_MUTABLE_REFS` on the cluster. The procedure
+is [docs/air-gap.md](../docs/air-gap.md).
 
 ## Optional: build images yourself
 

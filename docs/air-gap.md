@@ -499,8 +499,13 @@ their DNS. See
 
 The Rhai scripts are not in the image, so a mirror of the image alone does
 not install them. Point the fetch at a git mirror. `PULSE_PLUGINS_REF` is a
-tag or a full commit. `PULSE_PLUGINS_COMMIT` is the commit that ref must
-resolve to. Without `PULSE_PLUGINS_REPO` the official repository is
+tag, a branch, or a full commit. A tag or a branch requires
+`PULSE_PLUGINS_COMMIT`, the full 40-character commit that ref must resolve
+to. A ref that is already that commit is checked exactly after fetch.
+A missing pin is refused before git runs. Do not set
+`SHAPO_PULSE_ALLOW_MUTABLE_REFS` for a mirror, a sensor, Kubernetes, or Helm:
+the only accepted value is `1`, and it is a local-development opt-in, not
+part of this install. Without `PULSE_PLUGINS_REPO` the official repository is
 `https://github.com/onixus/Shapoclyack.git` and the path inside it is
 `scanner/pipeline/pulse_data/plugins`.
 

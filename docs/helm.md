@@ -65,6 +65,11 @@ deliberately: the API never sees that password, only ClickHouse and the backup j
 The scanner-executor starts once the Secret `shapoclyack-scanner-executor` exists in its
 namespace ([Kubernetes hardening](k8s-hardening.md), enrolling the executor).
 
+Pulse Rhai plugins are not a chart value and are not in the image. Install
+them on the host that loads them with `scripts/fetch-pulse-plugins.sh` and a
+full commit pin (`PULSE_PLUGINS_COMMIT` when the ref is a tag or branch, or a
+full commit as the ref). The chart does not set `SHAPO_PULSE_ALLOW_MUTABLE_REFS`.
+
 ## Values
 
 | Value | Default | Purpose |

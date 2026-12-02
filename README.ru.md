@@ -41,7 +41,9 @@ sudo python3 scripts/install-server.py start
 Синхронизация вынесенных из образов плагинов Rhai для Pulse, базы угроз БДУ ФСТЭК и настройка L2-лимитов таблицы соседей:
 
 ```bash
-./scripts/fetch-pulse-plugins.sh
+PULSE_PLUGINS_REF=<тег-или-полный-коммит> \
+PULSE_PLUGINS_COMMIT=<40-символьный коммит, на который указывает ref> \
+  ./scripts/fetch-pulse-plugins.sh
 python3 scripts/fetch-bdu-threats.py
 sudo ./scripts/neigh-table-limits.sh
 ```
