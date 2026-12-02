@@ -456,3 +456,293 @@ def test_a_failed_cross_device_copy_restores_the_previous_tree(tmp_path: Path, m
     assert (dest / "keep.rhai").read_text(encoding="utf-8") == "stay\n"
     assert not (dest / "new.rhai").exists()
     assert not list(tmp_path.glob(".pulse-plugins.old.*"))
+
+
+def _git_must_not_run(*_args, **_kwargs):
+    raise AssertionError("git must not run")
+
+
+def _scripted_git(resolved: str, calls: list[list[str]]):
+    def fake(args, *, timeout=30, check=False):  # noqa: ARG001 - _git signature
+        calls.append(list(args))
+        stdout = f"{resolved}\n" if "rev-parse" in args else ""
+        return subprocess.CompletedProcess(args, 0, stdout, "")
+
+    return fake
+
+
+def _protect(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(content.ALLOW_MUTABLE_REFS_ENV, raising=False)
+
+
+def test_a_missing_pin_is_refused_before_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    _protect(monkeypatch)
+    monkeypatch.setattr(content, "_git", _git_must_not_run)
+    source = content.PulsePluginSource(
+        name="acme",
+        repo="https://git.example/plugins.git",
+        ref="main",
+        commit="",
+    )
+    dest = tmp_path / "plugins"
+    with pytest.raises(content.PulseContentError, match="SHAPO_PULSE_ALLOW_MUTABLE_REFS") as caught:
+        content.fetch_plugins(dest, [source])
+    message = str(caught.value)
+    assert "PULSE_PLUGINS_COMMIT" in message
+    assert "git.example" not in message
+    assert not dest.exists()
+
+
+def test_a_later_unpinned_source_does_not_fetch_the_earlier_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    _protect(monkeypatch)
+    monkeypatch.setattr(content, "_git", _git_must_not_run)
+    pinned = content.PulsePluginSource(
+        name="official",
+        repo="https://git.example/official.git",
+        ref="a" * 40,
+        commit="a" * 40,
+    )
+    loose = content.PulsePluginSource(name="acme", repo="https://git.example/acme.git", ref="v1", commit="")
+    with pytest.raises(content.PulseContentError, match="acme"):
+        content.fetch_plugins(tmp_path / "plugins", [pinned, loose])
+
+
+def test_a_malformed_commit_is_refused_before_git(monkeypatch: pytest.MonkeyPatch):
+    _protect(monkeypatch)
+    monkeypatch.setattr(content, "_git", _git_must_not_run)
+    monkeypatch.delenv("PULSE_PLUGINS_SOURCES", raising=False)
+    monkeypatch.setenv("PULSE_PLUGINS_REF", "v1")
+    monkeypatch.setenv("PULSE_PLUGINS_COMMIT", "abc")
+    monkeypatch.setenv("PULSE_PLUGINS_REPO", "https://git.example/plugins.git")
+    with pytest.raises(ValidationError, match="40-character"):
+        content.sources_from_env()
+
+
+def test_a_branch_with_the_expected_commit_is_installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    _protect(monkeypatch)
+    repo = tmp_path / "plugins.git"
+    commit = _repo(repo, {"acme_banner.rhai": CUSTOM})
+    dest = tmp_path / "out"
+    source = content.PulsePluginSource(name="acme", repo=repo.as_uri(), ref="main", commit=commit)
+    receipt = content.fetch_plugins(dest, [source])
+    assert (dest / "acme_banner.rhai").read_text(encoding="utf-8") == CUSTOM
+    assert receipt["sources"][0]["ref"] == "main"
+    assert receipt["sources"][0]["commit"] == commit
+    assert content.content_mismatch(dest, [source]) is None
+
+
+def test_a_branch_commit_mismatch_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    _protect(monkeypatch)
+    calls: list[list[str]] = []
+    monkeypatch.setattr(content, "_git", _scripted_git("b" * 40, calls))
+    source = content.PulsePluginSource(
+        name="acme",
+        repo="ssh://git@git.example/plugins.git",
+        ref="main",
+        commit="a" * 40,
+    )
+    with pytest.raises(content.PulseContentError, match="not") as caught:
+        content._checkout(tmp_path / "work", source)
+    message = str(caught.value)
+    assert "a" * 40 in message
+    assert "b" * 40 in message
+    assert "git@" not in message
+    assert any("fetch" in args for args in calls)
+
+
+def test_uppercase_commit_pin_matches_lowercase_rev_parse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    _protect(monkeypatch)
+    calls: list[list[str]] = []
+    resolved = "a" * 40
+    monkeypatch.setattr(content, "_git", _scripted_git(resolved, calls))
+    source = content.PulsePluginSource.model_construct(
+        name="acme",
+        repo="https://git.example/plugins.git",
+        ref="main",
+        commit=resolved.upper(),
+        path="",
+    )
+    work = tmp_path / "work"
+    work.mkdir()
+    _root, commit = content._checkout(work, source)
+    assert commit == resolved
+
+
+def test_a_full_commit_ref_mismatch_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    _protect(monkeypatch)
+    calls: list[list[str]] = []
+    monkeypatch.setattr(content, "_git", _scripted_git("b" * 40, calls))
+    source = content.PulsePluginSource(
+        name="acme",
+        repo="https://git.example/plugins.git",
+        ref="a" * 40,
+        commit="",
+    )
+    with pytest.raises(content.PulseContentError, match="resolved to") as caught:
+        content._checkout(tmp_path / "work", source)
+    assert "b" * 40 in str(caught.value)
+    assert "git.example" not in str(caught.value)
+    assert any("fetch" in args for args in calls)
+
+
+def test_a_full_commit_ref_without_a_commit_field_is_installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    _protect(monkeypatch)
+    repo = tmp_path / "plugins.git"
+    commit = _repo(repo, {"acme_banner.rhai": CUSTOM})
+    dest = tmp_path / "out"
+    source = content.PulsePluginSource(name="acme", repo=repo.as_uri(), ref=commit, commit="")
+    receipt = content.fetch_plugins(dest, [source])
+    assert receipt["sources"][0]["commit"] == commit
+    assert content.content_mismatch(dest, [source]) is None
+
+
+def test_development_opt_in_allows_a_mutable_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv(content.ALLOW_MUTABLE_REFS_ENV, "1")
+    repo = tmp_path / "plugins.git"
+    commit = _repo(repo, {"acme_banner.rhai": CUSTOM})
+    dest = tmp_path / "out"
+    source = content.PulsePluginSource(name="acme", repo=repo.as_uri(), ref="main", commit="")
+    receipt = content.fetch_plugins(dest, [source])
+    assert (dest / "acme_banner.rhai").read_text(encoding="utf-8") == CUSTOM
+    assert receipt["sources"][0]["commit"] == commit
+    assert content.content_mismatch(dest, [source]) is None
+
+
+def test_development_opt_in_still_refuses_a_wrong_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv(content.ALLOW_MUTABLE_REFS_ENV, "1")
+    repo = tmp_path / "plugins.git"
+    _repo(repo, {"acme_banner.rhai": CUSTOM})
+    dest = tmp_path / "out"
+    dest.mkdir()
+    (dest / "keep.rhai").write_text("stay\n", encoding="utf-8")
+    source = content.PulsePluginSource(name="acme", repo=repo.as_uri(), ref="main", commit="c" * 40)
+    with pytest.raises(content.PulseContentError, match="not"):
+        content.fetch_plugins(dest, [source])
+    assert (dest / "keep.rhai").read_text(encoding="utf-8") == "stay\n"
+    assert not (dest / "acme_banner.rhai").exists()
+
+
+@pytest.mark.parametrize("raw", ["true", "yes", "0", "TRUE", "1 ", "01", "1\n"])
+def test_a_malformed_mutable_opt_in_is_refused_before_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raw: str):
+    monkeypatch.setenv(content.ALLOW_MUTABLE_REFS_ENV, raw)
+    monkeypatch.setattr(content, "_git", _git_must_not_run)
+    source = content.PulsePluginSource(
+        name="acme",
+        repo="https://git.example/plugins.git",
+        ref="a" * 40,
+        commit="a" * 40,
+    )
+    with pytest.raises(content.PulseContentError, match="exactly 1") as caught:
+        content.fetch_plugins(tmp_path / "plugins", [source])
+    assert content.ALLOW_MUTABLE_REFS_ENV in str(caught.value)
+
+
+def test_a_malformed_opt_in_is_not_echoed_and_blocks_a_matching_receipt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    secret = "token-secret-value"
+    monkeypatch.setenv(content.ALLOW_MUTABLE_REFS_ENV, secret)
+    with pytest.raises(content.PulseContentError, match="exactly 1") as caught:
+        content.mutable_refs_allowed()
+    assert secret not in str(caught.value)
+    dest = tmp_path / "plugins"
+    dest.mkdir()
+    (dest / content.RECEIPT_NAME).write_text(
+        json.dumps(
+            {
+                "sources": [{
+                    "name": "acme",
+                    "repo": "https://git.example/plugins.git",
+                    "ref": "a" * 40,
+                    "commit": "a" * 40,
+                    "path": "",
+                }]
+            }
+        ),
+        encoding="utf-8",
+    )
+    source = content.PulsePluginSource(name="acme", repo="https://git.example/plugins.git", ref="a" * 40, commit="a" * 40)
+    message = content.content_mismatch(dest, [source])
+    assert message is not None
+    assert "exactly 1" in message
+    assert secret not in message
+
+
+def test_protected_mode_ignores_unrelated_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    _protect(monkeypatch)
+    monkeypatch.setenv("OCTO_ENV", "development")
+    monkeypatch.setenv("SHAPO_DEV", "1")
+    monkeypatch.setenv("SHAPO_PULSE_ALLOW_MUTABLE_REF", "1")
+    monkeypatch.setenv("HOSTNAME", "dev.internal")
+    monkeypatch.setattr(content, "_git", _git_must_not_run)
+    source = content.PulsePluginSource(name="acme", repo="https://git.example/plugins.git", ref="main", commit="")
+    with pytest.raises(content.PulseContentError, match="no commit pin"):
+        content.fetch_plugins(tmp_path / "plugins", [source])
+
+
+def test_an_empty_opt_in_stays_protected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv(content.ALLOW_MUTABLE_REFS_ENV, "")
+    monkeypatch.setattr(content, "_git", _git_must_not_run)
+    source = content.PulsePluginSource(name="acme", repo="https://git.example/plugins.git", ref="main", commit="")
+    with pytest.raises(content.PulseContentError, match="no commit pin"):
+        content.fetch_plugins(tmp_path / "plugins", [source])
+
+
+def test_protected_mode_does_not_accept_an_unpinned_receipt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    _protect(monkeypatch)
+    dest = tmp_path / "plugins"
+    dest.mkdir()
+    (dest / content.RECEIPT_NAME).write_text(
+        json.dumps(
+            {
+                "sources": [{
+                    "name": "acme",
+                    "repo": "https://git.example/plugins.git",
+                    "ref": "main",
+                    "commit": "a" * 40,
+                    "path": "",
+                }]
+            }
+        ),
+        encoding="utf-8",
+    )
+    source = content.PulsePluginSource(name="acme", repo="https://git.example/plugins.git", ref="main", commit="")
+    message = content.content_mismatch(dest, [source])
+    assert message is not None
+    assert "a" * 40 in message
+    assert "copy it into commit" in message
+    assert "SHAPO_PULSE_ALLOW_MUTABLE_REFS" in message
+    assert "git.example" not in message
+    monkeypatch.setenv(content.ALLOW_MUTABLE_REFS_ENV, "1")
+    assert content.content_mismatch(dest, [source]) is None
+
+
+def test_unpinned_cli_names_the_pin_and_does_not_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    _protect(monkeypatch)
+    monkeypatch.delenv("PULSE_PLUGINS_SOURCES", raising=False)
+    monkeypatch.delenv("PULSE_PLUGINS_COMMIT", raising=False)
+    monkeypatch.setenv("PULSE_PLUGINS_REPO", "https://git.example/plugins.git")
+    monkeypatch.setenv("PULSE_PLUGINS_REF", "v1.2.0")
+    monkeypatch.setenv("PULSE_PLUGINS_PATH", "")
+    monkeypatch.setattr(content, "_git", _git_must_not_run)
+    dest = tmp_path / "plugins"
+    code = content.main(["fetch", "--dest", str(dest)])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "git.example" not in captured.err
+    assert "SHAPO_PULSE_ALLOW_MUTABLE_REFS" in captured.err
+    assert "PULSE_PLUGINS_COMMIT" in captured.err
+    assert not dest.exists()
+
+
+def test_cli_does_not_print_credentials_from_the_repo_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    _protect(monkeypatch)
+    monkeypatch.delenv("PULSE_PLUGINS_SOURCES", raising=False)
+    monkeypatch.setenv("PULSE_PLUGINS_REPO", "https://user:secret@git.example/plugins.git")
+    monkeypatch.setenv("PULSE_PLUGINS_REF", "v1.2.0")
+    monkeypatch.setenv("PULSE_PLUGINS_COMMIT", "a" * 40)
+    monkeypatch.setattr(content, "_git", _git_must_not_run)
+    code = content.main(["fetch", "--dest", str(tmp_path / "plugins")])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "secret" not in captured.err
+    assert "git.example" not in captured.err
+    assert not (tmp_path / "plugins").exists()

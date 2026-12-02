@@ -1,4 +1,9 @@
-# Ingress only, from the pods that actually scan, on the worker's port.
+# Ingress from the pods that scan, plus egress as defense in depth for the
+# per-capture proxy (scanner/screenshot_proxy.py). The proxy is the control
+# that dials: it resolves DNS itself, keeps the browser's Host header and TLS
+# SNI, and refuses loopback, link-local, unspecified, and known metadata.
+# This policy does not replace it. A CNI that ignores NetworkPolicy (kindnet)
+# enforces nothing here.
 #
 # A podSelector cannot cross namespaces, so the executor rule is a namespace
 # selector for network-scan-executor (base/scanner-executor/namespace.yaml) —
@@ -8,13 +13,45 @@
 # with the policy namespace, and the labels are the scan Jobs' own — not a
 # label any pod in network-scan can wear by copying the executor.
 #
-# Egress is deliberately NOT restricted, same as
-# base/scanner-executor/networkpolicy.yaml. The worker's job is to open the
-# URLs the scanner already found, and those are arbitrary addresses. A
-# policyTypes: [Egress] with no rule would drop that traffic and make every
-# capture fail. An installation that knows its target ranges can add an
-# egress policy (DNS, those ranges, and not the datastore ports) the way
-# docs/k8s-hardening.md describes for the executor.
+# Egress is default-deny once policyTypes lists Egress. Rules are a union.
+# ipBlock.except only carves that one CIDR, and each except must be a strict
+# subset of it. There is no portable "deny these addresses" object, and an
+# IPv4-only CNI may ignore the ::/0 rule (an IPv6-only CNI, the 0.0.0.0/0
+# rule). Where a CNI both enforces NetworkPolicy and honors except, the wide
+# TCP rules drop:
+#   - 0.0.0.0/8 (unspecified and "this network") and ::/128
+#   - 169.254.0.0/16 and fe80::/10 (link-local, including 169.254.169.254
+#     and 169.254.170.2)
+#   - 100.100.100.200/32 (Alibaba IMDS), 168.63.129.16/32 (Azure wire server)
+#     and fd00:ec2::254/128 (AWS IPv6 IMDS)
+# IPv4-mapped and NAT64 forms of those addresses are not enumerable here.
+# The proxy classifies them.
+#
+# RFC1918, the rest of 100.64.0.0/10, and IPv6 ULA are not carved out. Private
+# scan targets are required, and those ranges overlap Pod and Service CIDRs,
+# so this policy cannot separate a private target from the API or the
+# datastores. Those services keep their own ingress policies.
+#
+# Loopback (127.0.0.0/8, ::1) is not in except. The capture proxy listens on
+# 127.0.0.1. Traffic to lo is outside the dataplane of most CNIs, so an
+# except would not block it, and a CNI that applied the except to lo would
+# black-hole the proxy. Do not add 127.0.0.0/8 or ::1/128 here.
+#
+# NodeLocal DNSCache is 169.254.20.10, inside the link-local range the wide
+# rule carves out. A separate rule allows only UDP/TCP 53 to that /32.
+# except is not a global deny; a CNI that treats it as one will also drop
+# that DNS. Cluster DNS via resolv.conf still uses the namespace rule (any
+# namespace, port 53 only — CoreDNS is not always kube-system /
+# k8s-app=kube-dns). That rule matches pods. A CNI that applies policy to a
+# Service ClusterIP before DNAT will not see a pod and will miss it; add an
+# ipBlock for that Service IP on UDP/TCP 53 if a capture then cannot resolve.
+# A nodelocal address other than 169.254.20.10 needs its own /32 on port 53.
+#
+# Web ports are arbitrary, so the scan rules are TCP with no port list. UDP
+# is DNS only, which also drops QUIC if Chromium ignores --disable-quic.
+# The Helm chart copies this spec (templates/networkpolicy.yaml) and renders
+# it only when screenshotWorker.enabled and networkPolicy.enabled are both
+# true. screenshotWorker.enabled defaults to false.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -29,6 +66,7 @@ spec:
       app.kubernetes.io/component: screenshot-worker
   policyTypes:
     - Ingress
+    - Egress
   ingress:
     - from:
         - namespaceSelector:
@@ -49,3 +87,38 @@ spec:
       ports:
         - protocol: TCP
           port: 8077
+  egress:
+    # Pod DNS. Port 53 only. Not an allowlist of resolvers.
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # NodeLocal DNSCache. Not a pod, and inside the link-local except below.
+    - to:
+        - ipBlock:
+            cidr: 169.254.20.10/32
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Scan targets. TCP only. RFC1918 is inside 0.0.0.0/0 and not excepted.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 169.254.0.0/16
+              - 100.100.100.200/32
+              - 168.63.129.16/32
+        - ipBlock:
+            cidr: "::/0"
+            except:
+              - "::/128"
+              - "fe80::/10"
+              - "fd00:ec2::254/128"
+      ports:
+        - protocol: TCP

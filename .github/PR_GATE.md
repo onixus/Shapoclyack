@@ -11,7 +11,10 @@ It performs:
 - `compileall` for `scanner`, `api`, `tests`, and `agent`;
 - the pytest suite through `scripts/ci-pytest.sh` without PostgreSQL or NATS,
   with integration enforcement (`OCTO_REQUIRE_INTEGRATION=0`) and the coverage
-  threshold (`COV_FAIL_UNDER=0`) explicitly disabled.
+  threshold (`COV_FAIL_UNDER=0`) explicitly disabled;
+- the web-next npm audit through `scripts/ci-npm-audit.sh`, against
+  `https://registry.npmjs.org`. A production advisory fails this same required
+  check. The script does not build the console.
 
 It does **not** replace the manually triggered full CI or Jenkins. Those runs
 provide PostgreSQL/NATS integration coverage, SAST, web and manifest checks,

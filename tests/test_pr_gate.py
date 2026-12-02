@@ -29,8 +29,15 @@ EXPECTED_RUNS = [
     "python -m compileall scanner api tests agent",
     "./scripts/ci-sdk.sh",
     "./scripts/ci-pytest.sh --maxfail=1",
+    "./scripts/ci-npm-audit.sh",
 ]
-EXPECTED_USES = ["actions/checkout@v4", "actions/setup-python@v5"]
+# Commit SHAs of the releases the gate checked out before pinning.
+# tests/test_ci_checks.py rejects a move back to a floating tag.
+EXPECTED_USES = [
+    "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+    "actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+    "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+]
 
 # Keys a step may carry. `continue-on-error`, `if`, `shell` and
 # `working-directory` are absent on purpose: each can turn a failing step into

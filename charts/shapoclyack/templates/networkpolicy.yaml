@@ -153,5 +153,48 @@ spec:
       app.kubernetes.io/name: shapoclyack
   policyTypes:
   - Ingress
+  - Egress
+  # Same spec as base/screenshot-worker/networkpolicy.yaml. Defense in depth
+  # for the per-capture proxy, not a replacement. except carves only its own
+  # ipBlock and must be a strict subset. Where the CNI honors except, the wide
+  # TCP rule drops 0.0.0.0/8, 169.254.0.0/16, 100.100.100.200/32,
+  # 168.63.129.16/32, ::/128,
+  # fe80::/10, and fd00:ec2::254/128. RFC1918, the rest of CGNAT, and ULA stay
+  # open (private scan targets overlap cluster CIDRs). Loopback is not carved
+  # out: the proxy binds 127.0.0.1, and NetworkPolicy does not see lo
+  # consistently. 169.254.20.10 is NodeLocal DNSCache, port 53 only. An
+  # IPv4-only CNI may ignore ::/0.
+  egress:
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+  - to:
+    - ipBlock:
+        cidr: 169.254.20.10/32
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 0.0.0.0/8
+        - 169.254.0.0/16
+        - 100.100.100.200/32
+        - 168.63.129.16/32
+    - ipBlock:
+        cidr: "::/0"
+        except:
+        - "::/128"
+        - "fe80::/10"
+        - "fd00:ec2::254/128"
+    ports:
+    - protocol: TCP
 {{- end }}
 {{- end }}

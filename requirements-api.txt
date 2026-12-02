@@ -1,7 +1,8 @@
 -r requirements.txt
 fastapi==0.139.2
 uvicorn[standard]==0.51.0
-PyJWT==2.14.0
+# PYSEC-2026-4141 (CVE-2026-101918) and PYSEC-2026-4183 (CVE-2026-102275), fixed in 2.15.0.
+PyJWT==2.15.0
 cryptography==50.0.0
 libpass[bcrypt]==1.9.4
 bcrypt==4.2.1
@@ -15,10 +16,13 @@ prometheus-client==0.26.0
 # Artifact object storage (#336). Only imported when
 # OCTO_ARTIFACT_BACKEND=s3; the filesystem backend never touches it.
 boto3==1.43.94
-opentelemetry-api==1.31.1
-opentelemetry-sdk==1.31.1
-opentelemetry-exporter-otlp-proto-http==1.31.1
-opentelemetry-instrumentation-fastapi==0.52b1
+# CVE-2026-114603 fixed in 1.45.1; CVE-2026-126360 fixed in 1.45.2.
+# sdk==1.45.2 requires opentelemetry-semantic-conventions==0.66b2, so the OTLP
+# HTTP exporter and FastAPI instrumentation stay on that 1.45.2 / 0.66b2 line.
+opentelemetry-api==1.45.2
+opentelemetry-sdk==1.45.2
+opentelemetry-exporter-otlp-proto-http==1.45.2
+opentelemetry-instrumentation-fastapi==0.66b2
 # WebAuthn / passkeys (#315): attestation and assertion verification. Pulls
 # cbor2, pyOpenSSL and pyasn1; the signature checks go through cryptography.
 webauthn==3.0.0

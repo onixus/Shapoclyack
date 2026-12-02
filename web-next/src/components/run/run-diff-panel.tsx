@@ -1,7 +1,13 @@
 import { runText } from "@/lib/run-presentation";
 import { useT } from "@/lib/i18n";
 
-export function RunDiffPanel({ counts }: { counts: Record<string, number> }) {
+export function RunDiffPanel({
+  counts,
+  coverageReason = null,
+}: {
+  counts: Record<string, number>;
+  coverageReason?: string | null;
+}) {
   const t = useT();
   return (
     <div className="rounded-xl border border-border bg-card p-4 font-mono text-xs">
@@ -40,6 +46,12 @@ export function RunDiffPanel({ counts }: { counts: Record<string, number> }) {
           </span>
         </div>
       </div>
+      <p className="mt-2 text-muted-foreground">
+        {t("ui.diffRemovedNotConfirmedFixed")}
+        {counts.stages_settled === 0
+          ? ` ${t("ui.diffCoverageNotComparable")}${coverageReason ? ` (${coverageReason})` : ""}`
+          : ""}
+      </p>
     </div>
   );
 }

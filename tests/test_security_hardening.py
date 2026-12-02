@@ -71,11 +71,18 @@ def test_security_headers_middleware():
     assert headers.get("cross-origin-opener-policy") == "same-origin"
     csp = headers.get("content-security-policy") or ""
     assert "default-src 'self'" in csp
-    # script-src: the static console inlines its theme bootstrap and the
-    # Next.js flight payload. style-src: Radix scroll-lock injects a <style>
-    # element at runtime, which a file-only style-src would drop.
+    # script-src is same-origin files only. The export externalizes inline
+    # scripts; style-src stays loose because Radix scroll-lock injects a
+    # <style> element at runtime.
     assert "style-src 'self' 'unsafe-inline'" in csp
-    assert "script-src 'self' 'unsafe-inline'" in csp
+    script_src = next(
+        part.strip() for part in csp.split(";") if part.strip().startswith("script-src")
+    )
+    assert script_src == "script-src 'self'"
+    assert "unsafe-inline" not in script_src
+    assert "unsafe-eval" not in script_src
+    assert "unsafe-hashes" not in csp
+    assert "x-request-id" in headers
     for path in ("/api/auth/saml/metadata", "/api/auth/saml/login"):
         missed = client.get(path)
         assert missed.status_code == 404, path
@@ -108,6 +115,18 @@ def test_interactive_schema_is_not_served_in_prod_configuration(tmp_path, monkey
 
     for path in ("/docs", "/redoc", "/openapi.json"):
         assert client.get(path).status_code == 404, path
+
+    # The production console catch-all must not answer unmounted schema URLs
+    # with its index.html: disabled docs are absent, not a 200 HTML page.
+    web_dist = tmp_path / "web-dist"
+    web_dist.mkdir()
+    (web_dist / "index.html").write_text("<html>console</html>", encoding="utf-8")
+    monkeypatch.setenv("OCTO_WEB_DIST", str(web_dist))
+    with_console = configured_client(tmp_path, monkeypatch, api_docs_enabled=False)
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        response = with_console.get(path)
+        assert response.status_code == 404, path
+        assert response.headers["content-type"].startswith("application/json"), path
 
 
 @requires_postgres

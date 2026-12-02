@@ -255,15 +255,51 @@ so the container sets `SCREENSHOT_WORKER_NO_SANDBOX=1` and the worker passes
 `readOnlyRootFilesystem`, `RuntimeDefault` seccomp, no added capabilities),
 not Chromium's. Do not grant `SYS_ADMIN` to turn the browser sandbox back on.
 
+Every capture starts a proxy on `127.0.0.1` with a fresh password and sends
+Chromium through it (`scanner/screenshot_proxy.py`). The proxy is mandatory:
+if it does not bind, the capture fails closed and Chromium is not launched.
+It is the process that dials. It resolves DNS itself and connects only to an
+address it has already classified, so a name that passed an earlier lookup
+with a public answer cannot be re-resolved to metadata at connect time. The
+browser keeps the original Host header. For TLS the proxy tunnels and does
+not terminate TLS, so the original SNI is unchanged. `page.route` checks
+every request, including subresources. The main document stays on the
+approved host:port. A subresource may stay there (an RFC1918 scan target
+included) or go to a public address; a cross-host name is resolved by the
+proxy, not trusted from the URL. QUIC, WebRTC, and DNS prefetch are disabled
+(`--disable-quic`, `--disable-webrtc`, `--dns-prefetch-disable`, plus
+`WebRTC`, `DnsOverHttps`, and `PrefetchPrivacyChanges`) because they can
+leave an HTTP proxy. The unit suite does not launch Chromium. It drives the
+proxy and the worker with fakes. A passing unit run is not a browser
+integration run.
+
 Ingress is TCP 8077 from namespace `network-scan-executor`, plus the
 local-scan Jobs in `network-scan` (`scan-job`, `scan-cronjob`,
 `scan-job-resume`). A `podSelector` cannot cross namespaces, so the executor
 rule is a namespace selector; that namespace holds the executor and nothing
 else. The in-namespace selectors match only those Job labels, not every pod
-in `network-scan`. Egress is unrestricted
-for the same reason as the executor's: the worker opens URLs the scanner
-already found, and those are arbitrary addresses. A deny-all egress policy
-would make every capture fail.
+in `network-scan`.
+
+Egress on `NetworkPolicy/shapoclyack-screenshot-worker-ingress` is defense in
+depth for that proxy, not a replacement, and not a deny-all. A deny-all would
+fail every capture: the worker opens addresses the scanner already found,
+including RFC1918. Where the CNI enforces NetworkPolicy and honors
+`ipBlock.except`, the wide rules are TCP to `0.0.0.0/0` and `::/0` minus
+`0.0.0.0/8`, IPv4 link-local `169.254.0.0/16` (which includes
+`169.254.169.254` and `169.254.170.2`), Alibaba IMDS `100.100.100.200/32`,
+Azure wire server `168.63.129.16/32`,
+IPv6 unspecified `::/128`, IPv6 link-local `fe80::/10`, and AWS IPv6 IMDS
+`fd00:ec2::254/128`. DNS (UDP/TCP 53) is allowed to pods in any namespace and
+to NodeLocal DNSCache `169.254.20.10` only. The rest of CGNAT and IPv6 ULA
+stay allowed. `except` cannot express "private, but not the cluster" when
+those ranges overlap Pod and Service CIDRs, so this policy does not isolate
+the worker from in-cluster services. Loopback is not carved out. The proxy
+binds `127.0.0.1`, traffic to `lo` is not consistently visible to
+NetworkPolicy, and a CNI that applied an except to `lo` would drop the proxy.
+`except` carves only its own `ipBlock`. An IPv4-only CNI may ignore the
+`::/0` rule. A CNI that ignores NetworkPolicy enforces none of this. The
+chart copies the spec and renders it only when `screenshotWorker.enabled`
+(default false) and `networkPolicy.enabled` are both true.
 
 The executor and the local-scan Jobs set
 `SCREENSHOT_WORKER_URL=http://shapoclyack-screenshot-worker.network-scan.svc:8077`.

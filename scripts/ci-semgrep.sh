@@ -35,6 +35,17 @@
 #   SEMGREP_IMAGE   Scanner image. Default: semgrep 1.177.0 pinned by digest
 #                   (#313); :latest gave each run whichever engine was newest.
 #   SEMGREP_JSON    Report path, relative to the repo root. Default: semgrep.json
+#   SEMGREP_TIMEOUT Per-rule per-file timeout in seconds. Default: 60.
+#                   Semgrep's own default is 5, and 0 means no limit. A positive
+#                   integer is required so one rule cannot hang the stage.
+#                   api/db/models.py is a large generated module; the taint rule
+#                   python.lang.security.audit.dangerous-system-call-tainted-env-args
+#                   has already timed out at 5s on the CI packs. --no-error still
+#                   exits 0 when that happens, and the text summary says the
+#                   scan succeeded. The JSON report is checked afterwards: an
+#                   error of type Timeout (or TimeoutDuringInterfile) fails
+#                   this script. Other engine errors, including the parse
+#                   errors in vendored tools and Helm templates, stay non-blocking.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -43,7 +54,17 @@ cd "${ROOT_DIR}"
 HOST_ROOT="${1:-${SEMGREP_HOST_ROOT:-${ROOT_DIR}}}"
 SEMGREP_IMAGE="${SEMGREP_IMAGE:-semgrep/semgrep:1.177.0@sha256:acaac22ffc7b7cc5926de0751b223bce0b2491c33d18422fa72f632c78d81198}"
 SEMGREP_JSON="${SEMGREP_JSON:-semgrep.json}"
+# Twelve times Semgrep's 5s default. Measured alone on Semgrep 1.179 the
+# models.py taint rule finishes in about two seconds; 60s is the headroom for
+# the same rule beside p/security-audit, p/secrets and p/python, and it is
+# still a cap. Semgrep treats 0 as unlimited, which is refused below.
+SEMGREP_TIMEOUT="${SEMGREP_TIMEOUT:-60}"
 RULES=(--config p/security-audit --config p/secrets --config p/python)
+
+if ! [[ "${SEMGREP_TIMEOUT}" =~ ^[1-9][0-9]*$ ]]; then
+  echo "[sast] SEMGREP_TIMEOUT must be a positive integer number of seconds; Semgrep treats 0 as unlimited" >&2
+  exit 1
+fi
 
 # A file every checkout has and no stray directory does. If it is not visible
 # inside the mount, /src is not this repository.
@@ -63,7 +84,33 @@ if ! docker run --rm --entrypoint sh -v "${HOST_ROOT}":/src "${SEMGREP_IMAGE}" \
 fi
 
 echo "[sast] full report -> ${SEMGREP_JSON}"
-run_semgrep "${RULES[@]}" --metrics=off --no-error --json --output "${SEMGREP_JSON}"
+run_semgrep "${RULES[@]}" --metrics=off --timeout "${SEMGREP_TIMEOUT}" --no-error --json --output "${SEMGREP_JSON}"
 
 echo "[sast] quality gate: fail on ERROR"
-run_semgrep "${RULES[@]}" --metrics=off --severity ERROR --error
+# Captured rather than left to `set -e` so a red ERROR pass still reaches the
+# timeout gate. The gate's exit status wins only when this pass is clean, so
+# an ERROR finding keeps the exit code Semgrep gave it.
+error_gate_status=0
+run_semgrep "${RULES[@]}" --metrics=off --timeout "${SEMGREP_TIMEOUT}" --severity ERROR --error || error_gate_status=$?
+
+# --no-error and --severity ERROR both exit 0 when a rule times out. The
+# report written above is the record. Only a Timeout error fails closed;
+# parse errors are left for a person to read in the artifact.
+if [[ "${SEMGREP_JSON}" = /* ]]; then
+  report_on_host="${SEMGREP_JSON}"
+else
+  report_on_host="${HOST_ROOT}/${SEMGREP_JSON}"
+fi
+echo "[sast] timeout gate: ${report_on_host}"
+timeout_gate_status=0
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "[sast] python3 is required to reject semgrep rule timeouts in ${report_on_host}" >&2
+  timeout_gate_status=1
+else
+  python3 "${ROOT_DIR}/scripts/semgrep_timeout_gate.py" "${report_on_host}" || timeout_gate_status=$?
+fi
+
+if (( error_gate_status != 0 )); then
+  exit "${error_gate_status}"
+fi
+exit "${timeout_gate_status}"

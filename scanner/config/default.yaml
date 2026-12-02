@@ -420,7 +420,8 @@ service_probe:
     # Rhai plugins are git content, not part of the image. Empty uses
     # OCTO_PULSE_PLUGINS_DIR, else the checkout's scanner/pipeline/pulse_data/plugins
     # when that directory is in the tree, else /var/lib/shapoclyack/pulse-plugins.
-    # Install or refresh with scripts/fetch-pulse-plugins.sh. plugin_sources
+    # Install or refresh with scripts/fetch-pulse-plugins.sh. Each source needs
+    # a full 40-character commit, or a full commit as ref. plugin_sources
     # lists extra repositories (and the official one, when you pin it here);
     # a non-empty list must match the receipt in plugins_dir or the plugins
     # stay off for that run. A speed profile cannot override either field.

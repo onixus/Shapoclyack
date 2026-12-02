@@ -10,6 +10,12 @@ repository when the content directory has not been installed.
 A later source cannot replace a file an earlier source already installed.
 The first source is the one the operator trusts. Symlinks, odd names and
 oversized files are left out of the directory Pulse is given.
+
+A release fetch pins every source to one immutable commit. A branch or tag
+must carry ``commit``. A ``ref`` that is itself a full commit is checked
+exactly after fetch. ``SHAPO_PULSE_ALLOW_MUTABLE_REFS=1`` is the only
+development opt-in for a moving ref. Any other value is refused. The opt-in
+is not inferred from the host name or the working directory.
 """
 
 from __future__ import annotations
@@ -28,7 +34,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 CONTENT_DIR = Path("/var/lib/shapoclyack/pulse-plugins")
 RECEIPT_NAME = ".shapoclyack-plugins.json"
@@ -46,6 +52,14 @@ _PLUGIN_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 _REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
 _SEGMENT = re.compile(r"^[A-Za-z0-9._-]+$")
 _SCP_REPO = re.compile(r"^git@[A-Za-z0-9._-]+:[A-Za-z0-9._~/-]+$")
+
+#: Exact opt-in for a moving branch or tag. Local development only.
+ALLOW_MUTABLE_REFS_ENV = "SHAPO_PULSE_ALLOW_MUTABLE_REFS"
+_PIN_REQUIRED = (
+    "Set commit to the full 40-character id (PULSE_PLUGINS_COMMIT or the source commit), "
+    "or pass that id as ref. "
+    f"Local development only: {ALLOW_MUTABLE_REFS_ENV}=1."
+)
 
 
 class PulseContentError(RuntimeError):
@@ -151,6 +165,48 @@ def redact_repo(url: str) -> str:
     return parts._replace(netloc=netloc, query="", fragment="").geturl()
 
 
+def _commit_pin(value: str) -> str:
+    """Lowercase 40-hex commit, or empty when ``value`` is not one."""
+    lowered = value.lower()
+    return lowered if _COMMIT.fullmatch(lowered) else ""
+
+
+def mutable_refs_allowed() -> bool:
+    """True only when the development opt-in is exactly ``1``.
+
+    Unset and empty stay protected. Any other value is refused, and the
+    value itself is not repeated. The host name and the working directory
+    are not read.
+    """
+    raw = os.environ.get(ALLOW_MUTABLE_REFS_ENV)
+    if raw is None or raw == "":
+        return False
+    if raw == "1":
+        return True
+    raise PulseContentError(
+        f"{ALLOW_MUTABLE_REFS_ENV} must be unset or exactly 1. "
+        "Any other value is refused. The opt-in is local development only. "
+        f"{_PIN_REQUIRED}"
+    )
+
+
+def _has_immutable_pin(source: PulsePluginSource) -> bool:
+    """A full ``commit``, or a ``ref`` that is itself a full commit."""
+    return bool(_commit_pin(source.commit) or _commit_pin(source.ref))
+
+
+def _require_immutable_sources(sources: Sequence[PulsePluginSource]) -> None:
+    """Refuse a mutable ref before git runs, unless the development opt-in is exact."""
+    if mutable_refs_allowed():
+        return
+    for source in sources:
+        if _has_immutable_pin(source):
+            continue
+        raise PulseContentError(
+            f"{source.name}: ref {source.ref!r} is mutable and has no commit pin. {_PIN_REQUIRED}"
+        )
+
+
 def default_plugin_directory() -> Path:
     """Where a run reads plugins when the config does not name a directory.
 
@@ -199,8 +255,11 @@ def sources_from_env() -> list[PulsePluginSource]:
     """The single official source named by ``PULSE_PLUGINS_*``.
 
     ``PULSE_PLUGINS_REF`` is required. There is no floating default branch.
-    The official repository is the default repo, and its plugin directory is
-    the default path. A different repo defaults to its own root.
+    When that ref is a branch or tag, ``PULSE_PLUGINS_COMMIT`` must be the
+    full commit it resolves to. A ref that is itself a full commit is checked
+    after fetch. The fetch refuses a missing pin before git runs. The official
+    repository is the default repo, and its plugin directory is the default
+    path. A different repo defaults to its own root.
     """
     repo = os.environ.get("PULSE_PLUGINS_REPO", "").strip() or OFFICIAL_REPO
     ref = os.environ.get("PULSE_PLUGINS_REF", "").strip()
@@ -461,11 +520,18 @@ def content_summary(directory: Path | None) -> dict[str, Any] | None:
 def content_mismatch(directory: Path | None, sources: Sequence[Any]) -> str | None:
     """Why ``sources`` are not what is installed, or ``None`` when they match.
 
-    An empty commit on a source accepts whatever commit the fetch resolved.
-    A set commit must be that commit: a moved tag is then refused.
+    Protected mode requires a full commit on every source: the ``commit``
+    field, or a ``ref`` that is that commit. A mismatch refuses the source.
+    An empty commit accepts the resolved commit only when
+    ``SHAPO_PULSE_ALLOW_MUTABLE_REFS`` is exactly ``1``. A bad opt-in value
+    refuses the source and is not treated as permission.
     """
     if not sources:
         return None
+    try:
+        allow_mutable = mutable_refs_allowed()
+    except PulseContentError as exc:
+        return str(exc)
     if directory is None:
         return "plugin content is not installed"
     receipt = read_receipt(directory)
@@ -485,8 +551,18 @@ def content_mismatch(directory: Path | None, sources: Sequence[Any]) -> str | No
         resolved = str(actual.get("commit") or "")
         if not _COMMIT.fullmatch(resolved):
             return f"installed plugin source {name!r} has no commit"
-        if commit and resolved != commit:
-            return f"installed plugin source {name!r} is {resolved}, not {commit}"
+        ref_pin = _commit_pin(ref)
+        commit_pin = _commit_pin(commit)
+        if ref_pin and resolved != ref_pin:
+            return f"installed plugin source {name!r} is {resolved}, not {ref_pin}"
+        if commit_pin and resolved != commit_pin:
+            return f"installed plugin source {name!r} is {resolved}, not {commit_pin}"
+        if not ref_pin and not commit_pin and not allow_mutable:
+            return (
+                f"installed plugin source {name!r} has no commit pin. "
+                f"The receipt commit is {resolved}; copy it into commit, or use it as ref, "
+                f"to load these files again. {_PIN_REQUIRED}"
+            )
     return None
 
 
@@ -510,6 +586,7 @@ def fetch_plugins(dest: Path, sources: Sequence[PulsePluginSource]) -> dict[str,
     directory would stay empty.
     """
     sources = _validate_sources([source.model_dump() for source in sources])
+    _require_immutable_sources(sources)
     created = not dest.exists()
     dest.mkdir(parents=True, exist_ok=True)
     stage_in_dest = _is_mountpoint(dest) or not os.access(dest.parent, os.W_OK)
@@ -548,6 +625,7 @@ def fetch_plugins(dest: Path, sources: Sequence[PulsePluginSource]) -> dict[str,
 
 
 def _checkout(work: Path, source: PulsePluginSource) -> tuple[Path, str]:
+    _require_immutable_sources([source])
     work.parent.mkdir(parents=True, exist_ok=True)
     _git(["init", "-q", str(work)])
     fetch = _git(
@@ -563,11 +641,17 @@ def _checkout(work: Path, source: PulsePluginSource) -> tuple[Path, str]:
     commit = _git(["-C", str(work), "rev-parse", "HEAD"], check=True).stdout.strip().lower()
     if not _COMMIT.fullmatch(commit):
         raise PulseContentError(f"{source.name}: resolved revision is not a commit")
-    if _COMMIT.fullmatch(source.ref) and commit != source.ref.lower():
+    ref_pin = _commit_pin(source.ref)
+    if ref_pin and commit != ref_pin:
         raise PulseContentError(f"{source.name}: {source.ref} resolved to {commit}")
-    if source.commit and commit != source.commit:
+    # Validators lowercase ``commit``, but a constructed model can still carry
+    # uppercase hex. Compare the pin, not the raw field.
+    commit_pin = _commit_pin(source.commit)
+    if source.commit and not commit_pin:
+        raise PulseContentError(f"{source.name}: commit is not a full 40-character id")
+    if commit_pin and commit != commit_pin:
         raise PulseContentError(
-            f"{source.name}: {source.ref} on {redact_repo(source.repo)} is {commit}, not {source.commit}"
+            f"{source.name}: {source.ref} on {redact_repo(source.repo)} is {commit}, not {commit_pin}"
         )
     root = work if not source.path else work / source.path
     _contained_checkout(root, work, source.name)
@@ -734,6 +818,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             sys.stdout.write("\n")
             return 0
         receipt = fetch_plugins(args.dest, sources)
+    except ValidationError as exc:
+        line = exc.errors()[0]
+        loc = ".".join(str(part) for part in line.get("loc", ()))
+        detail = str(line.get("msg", "invalid plugin source"))
+        print(f"pulse-plugins: {loc}: {detail}", file=sys.stderr)
+        return 1
     except (PulseContentError, OSError, json.JSONDecodeError, ValueError) as exc:
         print(f"pulse-plugins: {exc}", file=sys.stderr)
         return 2 if isinstance(exc, PulseContentError) and "PULSE_PLUGINS_REF" in str(exc) else 1

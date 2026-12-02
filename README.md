@@ -65,7 +65,9 @@ The guide explains how to copy the standalone script without cloning the project
 To fetch decoupled Rhai Pulse plugins, synchronize FSTEC BDU threat mappings, and configure L2 neighbour table limits:
 
 ```bash
-./scripts/fetch-pulse-plugins.sh
+PULSE_PLUGINS_REF=<tag-or-full-commit> \
+PULSE_PLUGINS_COMMIT=<40-character commit that the ref names> \
+  ./scripts/fetch-pulse-plugins.sh
 python3 scripts/fetch-bdu-threats.py
 sudo ./scripts/neigh-table-limits.sh
 ```

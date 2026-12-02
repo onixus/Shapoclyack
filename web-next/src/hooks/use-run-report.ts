@@ -46,6 +46,8 @@ export function useRunReport(
   const vulns = useMemo(() => vulnsQuery.data || [], [vulnsQuery.data]);
   const summary = detail?.summary || {};
   const diffCounts = (detail?.diff?.counts || null) as Record<string, number> | null;
+  const diffCoverage = detail?.diff?.coverage as { reason?: unknown } | null | undefined;
+  const diffCoverageReason = typeof diffCoverage?.reason === "string" ? diffCoverage.reason : null;
 
   const geoByHost = useMemo(() => {
     const map = new Map<string, AliveHost>();
@@ -116,6 +118,7 @@ export function useRunReport(
     vulns: enrichedVulns,
     summary,
     diffCounts,
+    diffCoverageReason,
     severityCounts,
     grouped,
     truncation,

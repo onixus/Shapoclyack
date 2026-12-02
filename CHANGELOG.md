@@ -4,6 +4,33 @@ All notable changes to Shapoclyack are documented in this file.
 
 ## Unreleased
 
+### Security
+
+- Scanner, API, all-in-one and screenshot-worker images upgrade `libc6` and
+  `libc-bin` to `2.41-12+deb13u5` (CVE-2026-8674 and the rest of that Debian
+  batch). dnsx, naabu and nuclei are rebuilt on Go 1.26.11 (CVE-2026-97054),
+  and nuclei pins `go.opentelemetry.io/otel/trace` v1.47.0 (CVE-2026-128085).
+- `fpdf2` 2.8.7 → 2.8.8 (CVE-2026-114610, CVE-2026-114609). `PyJWT` 2.14.0 →
+  2.15.0 (PYSEC-2026-4141 / CVE-2026-101918, PYSEC-2026-4183 / CVE-2026-102275).
+  OpenTelemetry API, SDK and OTLP HTTP exporter 1.31.1 → 1.45.2, FastAPI
+  instrumentation 0.52b1 → 0.66b2 (CVE-2026-114603, CVE-2026-126360). The SDK
+  pin requires `opentelemetry-semantic-conventions==0.66b2`, so the rest of
+  that family moves with it. Python 3.11 and 3.12 stay supported.
+  Instrumentation 0.66b2 wraps `build_middleware_stack`, and API 1.45 ignores
+  a second global `TracerProvider`; `tracing.configure` passes the provider
+  it built into `FastAPIInstrumentor.instrument_app`.
+- A Pulse plugin fetch requires an immutable commit for every source. A branch
+  or tag must set `commit` / `PULSE_PLUGINS_COMMIT` to the full 40-character
+  id, and a mismatch is refused. A `ref` that is itself that commit is checked
+  exactly after fetch. A missing pin is refused before git runs.
+  `SHAPO_PULSE_ALLOW_MUTABLE_REFS=1` is the only local-development opt-in; any
+  other value is refused. Kubernetes, Helm and air-gap installs do not set it.
+  An already installed tree is left on disk. A non-empty `plugin_sources` list
+  whose branch or tag has no `commit` loads no plugins on the next run; copy
+  the commit from `.shapoclyack-plugins.json` into that source (the refusal
+  names the id). An empty source list is unchanged, and a saved unpinned row
+  still validates. Do not set the opt-in on a sensor to restore the plugins.
+
 ## [0.51-1129] — 2026-11-29
 
 Stable release cut from `main` at `30241a78` (after PR #692). It succeeds

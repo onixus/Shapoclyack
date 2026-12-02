@@ -114,6 +114,68 @@ def _diff_cert_expiring(current_dir: Path, previous_dir: Path) -> list[dict]:
     return events
 
 
+_UNSETTLED_STAGE = {"incomplete", "skipped", "error"}
+
+
+def _stage_rows(run_dir: Path) -> tuple[list[dict] | None, str | None]:
+    """Readable stage rows, or why the timings file cannot be used."""
+    path = run_dir / "stage_timings.json"
+    if not path.is_file():
+        return None, "missing"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None, "unreadable"
+    stages = raw.get("stages") if isinstance(raw, dict) else None
+    if not isinstance(stages, list):
+        return None, "unreadable"
+    return [stage for stage in stages if isinstance(stage, dict)], None
+
+
+def _coverage_side(run_dir: Path) -> dict:
+    """Stage-file facts only. This does not know scope, detector or identity."""
+    summary = load_json(run_dir / "summary.json", fallback={})
+    recorded = summary.get("coverage_complete") if isinstance(summary, dict) else None
+    stages, problem = _stage_rows(run_dir)
+    unsettled = [
+        f"{stage.get('name')}:{stage.get('status')}"
+        for stage in stages or []
+        if stage.get("status") in _UNSETTLED_STAGE and stage.get("name")
+    ]
+    return {
+        "coverage_complete": recorded if isinstance(recorded, bool) else None,
+        "unsettled_stages": unsettled,
+        "timings": problem or "ok",
+    }
+
+
+def _coverage(current_dir: Path, previous_dir: Path) -> dict:
+    """Name unsettled stage files. This is not a comparability verdict.
+
+    ``stages_settled`` is false when a timings file is missing, unreadable, or
+    records an incomplete, skipped or error stage, or when ``coverage_complete``
+    is explicitly false. It does not mean the two runs share scope, a detector
+    version or an identity. Removed rows stay ``not_observed``.
+    """
+    current = _coverage_side(current_dir)
+    previous = _coverage_side(previous_dir)
+    reasons: list[str] = []
+    for side, item in (("current", current), ("previous", previous)):
+        if item["timings"] != "ok":
+            reasons.append(f"{side}_timings_{item['timings']}")
+        elif item["unsettled_stages"]:
+            reasons.append(f"{side}_unsettled:{','.join(item['unsettled_stages'])}")
+        elif item["coverage_complete"] is False:
+            reasons.append(f"{side}_coverage_incomplete")
+    return {
+        "current": current,
+        "previous": previous,
+        "stages_settled": not reasons,
+        "reason": ";".join(reasons) or None,
+        "removed_means": "not_observed",
+    }
+
+
 def compute_report_diff(current_dir: Path, previous_dir: Path) -> dict:
     """Compare key artifacts between two run directories."""
     current_alive = set(read_lines(current_dir / "alive_ips.txt"))
@@ -178,6 +240,7 @@ def compute_report_diff(current_dir: Path, previous_dir: Path) -> dict:
     events.extend(_diff_cert_expiring(current_dir, previous_dir))
 
     has_changes = bool(events or hosts["removed"] or ports["removed"] or removed_vulns)
+    coverage = _coverage(current_dir, previous_dir)
 
     return {
         "current_run_dir": str(current_dir),
@@ -193,6 +256,7 @@ def compute_report_diff(current_dir: Path, previous_dir: Path) -> dict:
         },
         "events": events,
         "summary_delta": summary_delta,
+        "coverage": coverage,
         "counts": {
             "hosts_added": len(hosts["added"]),
             "hosts_removed": len(hosts["removed"]),
@@ -201,6 +265,7 @@ def compute_report_diff(current_dir: Path, previous_dir: Path) -> dict:
             "vulns_added": len(added_vulns),
             "vulns_removed": len(removed_vulns),
             "events": len(events),
+            "stages_settled": int(coverage["stages_settled"]),
         },
     }
 
@@ -238,6 +303,11 @@ def render_diff_markdown(diff: dict) -> str:
         f"- Hosts: +{counts.get('hosts_added', 0)} / -{counts.get('hosts_removed', 0)}",
         f"- Open ports: +{counts.get('ports_added', 0)} / -{counts.get('ports_removed', 0)}",
         f"- Vulnerabilities: +{counts.get('vulns_added', 0)} / -{counts.get('vulns_removed', 0)}",
+        "- Removed means not observed in this diff, not confirmed fixed.",
+        "- Stage files settled: "
+        + ("yes" if diff.get("coverage", {}).get("stages_settled") else "no")
+        + (f" ({diff['coverage'].get('reason')})" if diff.get("coverage", {}).get("reason") else "")
+        + ". This does not compare scope or detector version.",
         "",
         "## Hosts added",
     ]

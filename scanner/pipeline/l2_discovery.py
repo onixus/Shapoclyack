@@ -286,6 +286,33 @@ def usable_mac(value: Any) -> str | None:
     return value.upper()
 
 
+_PULSE_WARNING_LIMIT = 32
+_PULSE_WARNING_TEXT = 500
+
+
+def pulse_discovery_warnings(payload: Any) -> list[dict[str, str]]:
+    """Pulse's own ``discovery.warnings``, bounded and treated as untrusted text.
+
+    GenDec emits ``ARP candidates exceed ... gc_thresh3`` here once that build
+    exists. Older pinned builds omit the key; that is not an error and not a
+    claim that the sweep was complete.
+    """
+    discovery = payload.get("discovery") if isinstance(payload, dict) else None
+    raw = discovery.get("warnings") if isinstance(discovery, dict) else None
+    warnings: list[dict[str, str]] = []
+    for item in raw if isinstance(raw, list) else []:
+        text = item if isinstance(item, str) else item.get("message") if isinstance(item, dict) else None
+        if not isinstance(text, str):
+            continue
+        text = " ".join(text.split())
+        if not text:
+            continue
+        warnings.append({"code": "pulse_discovery_warning", "message": text[:_PULSE_WARNING_TEXT]})
+        if len(warnings) == _PULSE_WARNING_LIMIT:
+            break
+    return warnings
+
+
 def _pulse_rows(payload: Any, scope: list[str]) -> list[dict[str, Any]]:
     """Result rows of in-scope IPv4 hosts; every live host appears with ``--all``."""
     raw = payload.get("results") if isinstance(payload, dict) else None
@@ -515,10 +542,157 @@ def merge_l2_names(hostnames: dict[str, dict[str, Any]], l2_names: dict[str, lis
     return result
 
 
+def l2_incomplete_reason(result: dict[str, Any]) -> str | None:
+    """Why an L2 result must not be read as the whole segment, or ``None``.
+
+    Neighbour-table overflow is named only when that warning is present. A
+    Pulse warning alone must not be logged as an overflow.
+    """
+    if result.get("discovery_complete") is not False:
+        return None
+    warnings = result.get("warnings")
+    codes = [
+        str(item["code"])
+        for item in warnings
+        if isinstance(item, dict) and item.get("code")
+    ] if isinstance(warnings, list) else []
+    if "neighbour_table_overflow" in codes:
+        table = result.get("neighbour_table")
+        table = table if isinstance(table, dict) else {}
+        return (
+            "L2 discovery may be incomplete: neighbour table overflow "
+            f"(candidates={table.get('candidates')}, occupied={table.get('occupied')}, "
+            f"gc_thresh2={table.get('gc_thresh2')}, gc_thresh3={table.get('gc_thresh3')}). "
+            "Hosts found are still used; they are not the whole segment. "
+            "See l2_discovery.json and scripts/neigh-table-limits.sh."
+        )
+    named = ", ".join(codes) or "discovery_incomplete"
+    return (
+        f"L2 discovery may be incomplete ({named}). "
+        "Hosts found are still used; they are not the whole segment. See l2_discovery.json."
+    )
+
+
 def _stop(artifact: Path, result: dict[str, Any], reason: str) -> dict[str, Any]:
     result["skipped_reason"] = reason
     save_json(artifact, result)
     return result
+
+
+def _gc_thresh(index: int) -> int | None:
+    """One ``gc_thresh*`` sysctl, or ``None`` when it cannot be used.
+
+    Missing, unreadable or non-positive values are not limits: a non-Linux dev
+    machine has no procfs, and zero or negative is garbage, not a kernel cap.
+    """
+    try:
+        value = int((NEIGH_SYSCTL_DIR / "default" / f"gc_thresh{index}").read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
+#: Same floor as ``scripts/neigh-table-limits.sh`` ``MIN_THRESH3``. The script
+#: owns applying it; the pipeline only names the number it would set.
+_NEIGH_MIN_THRESH3 = 4096
+_NEIGH_MAX_THRESH3 = 1_048_576
+
+
+def neighbour_table_target(hosts: int) -> int | None:
+    """``gc_thresh3`` ``neigh-table-limits.sh --apply --hosts N`` would set.
+
+    Next power of two at or above ``2*N``, and at least 4096. ``None`` when
+    that target is above the script's cap: the pipeline does not invent a
+    higher one and does not apply either.
+    """
+    if hosts < 1:
+        return _NEIGH_MIN_THRESH3
+    target = 1
+    while target < hosts * 2:
+        target *= 2
+        if target > _NEIGH_MAX_THRESH3:
+            return None
+    return max(target, _NEIGH_MIN_THRESH3)
+
+
+def neighbour_table_occupied() -> int | None:
+    """IPv4 neighbour rows already held, or ``None`` when the table cannot be read.
+
+    Incomplete entries occupy a slot too, so this counts every data row, not
+    only the complete ones ``neighbour_macs`` keeps. IPv6 neighbours live in
+    another table and are not part of this IPv4 sweep.
+    """
+    try:
+        lines = PROC_NET_ARP.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    return sum(1 for line in lines[1:] if line.split())
+
+
+def _neighbour_table_check(candidates: int) -> tuple[dict[str, Any], bool, list[dict[str, Any]]]:
+    """Compare sweep candidates plus rows already held with the kernel limits.
+
+    ``gc_thresh3`` is the hard cap. Above ``gc_thresh2`` the garbage collector
+    already evicts, so a sweep that fits under the hard cap can still lose
+    hosts. An unreadable limit is skipped, not treated as overflow. An
+    unreadable table counts as zero held rows and is recorded as ``occupied:
+    null``. Overflow never stops the sweep.
+    """
+    limit2, limit3 = _gc_thresh(2), _gc_thresh(3)
+    occupied = neighbour_table_occupied()
+    pressure = candidates + (occupied or 0)
+    target3 = neighbour_table_target(pressure)
+    block = {
+        "checked": limit2 is not None or limit3 is not None,
+        "gc_thresh2": limit2,
+        "gc_thresh3": limit3,
+        "candidates": candidates,
+        "occupied": occupied,
+        # Set only when this check fires. A fitting sweep must not offer a
+        # command that the sizing script can still reject.
+        "suggested_gc_thresh3": None,
+        "suggested_command": None,
+    }
+    if not block["checked"]:
+        return block, True, []
+    exceeded = [
+        name
+        for name, limit in (("gc_thresh2", limit2), ("gc_thresh3", limit3))
+        if limit is not None and pressure > limit
+    ]
+    if not exceeded:
+        return block, True, []
+    block["suggested_gc_thresh3"] = target3
+    if target3 is not None:
+        block["suggested_command"] = f"scripts/neigh-table-limits.sh --check --hosts {pressure}"
+    held = f", {occupied} already in the table" if isinstance(occupied, int) else ", existing entries not counted"
+    LOG.warning(
+        "%d ARP candidates%s exceed %s; the kernel neighbour table can evict entries, "
+        "so Pulse may silently miss live hosts. Size and apply the limits with "
+        "scripts/neigh-table-limits.sh (docs/pulse-backend.md#l2-discovery).",
+        candidates,
+        held,
+        " and ".join(exceeded),
+    )
+    warning = {
+        "code": "neighbour_table_overflow",
+        "candidates": candidates,
+        "occupied": occupied,
+        "gc_thresh2": limit2,
+        "gc_thresh3": limit3,
+        "exceeded": exceeded,
+        "suggested_gc_thresh3": target3,
+        "message": (
+            f"{candidates} ARP candidates{held} exceed {' and '.join(exceeded)}; the kernel "
+            "neighbour table can evict entries, so alive_hosts may be incomplete. "
+            + (
+                f"Suggested: scripts/neigh-table-limits.sh --check --hosts {pressure}."
+                if target3 is not None
+                else "The sized gc_thresh3 is above the script cap; it is not applied."
+            )
+        ),
+    }
+    return block, False, [warning]
 
 
 def run_l2_discovery(
@@ -552,6 +726,19 @@ def run_l2_discovery(
         "skipped_reason": None,
         "pulse_rate": None,
         "rate_divisor": None,
+        # Neighbour table overflow check (#612): stable on every path, so a
+        # consumer can rely on the keys without knowing how far the stage got.
+        "neighbour_table": {
+            "checked": False,
+            "gc_thresh2": None,
+            "gc_thresh3": None,
+            "candidates": None,
+            "occupied": None,
+            "suggested_gc_thresh3": None,
+            "suggested_command": None,
+        },
+        "discovery_complete": True,
+        "warnings": [],
     }
     if not config.enabled:
         return _stop(artifact, result, "l2.disabled")
@@ -624,6 +811,13 @@ def run_l2_discovery(
     if estimate > config.timeout_seconds:
         return _stop(artifact, result, f"timeout_unreachable:{estimate}s")
 
+    # More candidates than the neighbour table holds means the kernel evicts
+    # entries mid-sweep and Pulse misses hosts with exit 0 (#612). Warn and
+    # mark the result incomplete; the sweep still runs.
+    result["neighbour_table"], result["discovery_complete"], result["warnings"] = _neighbour_table_check(
+        candidates
+    )
+
     discover_dir = output_dir / "discover"
     discover_dir.mkdir(parents=True, exist_ok=True)
     scope = [str(network) for network in networks]
@@ -675,6 +869,17 @@ def run_l2_discovery(
     result["alive_hosts"] = alive
     result["names_by_host"] = names
     result["name_evidence"] = evidence
+    # Pulse names the miss itself on builds that emit discovery.warnings. Keep
+    # it beside our own check: absence of the key is not evidence of a fit.
+    pulse_warnings = pulse_discovery_warnings(payload)
+    if pulse_warnings:
+        result["warnings"] = [*result["warnings"], *pulse_warnings]
+        result["discovery_complete"] = False
+        LOG.warning(
+            "Pulse reported %d discovery warning(s); L2 alive_hosts may be incomplete "
+            "(docs/pulse-backend.md#l2-discovery).",
+            len(pulse_warnings),
+        )
     write_lines(discover_dir / "l2-alive.txt", alive)
 
     save_json(artifact, result)

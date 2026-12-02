@@ -21,6 +21,8 @@ import pytest
 from scanner.pipeline import l2_discovery
 from scanner.pipeline.config_schema import L2DiscoveryConfig
 from scanner.pipeline.l2_discovery import (
+    l2_incomplete_reason,
+    neighbour_table_target,
     interface_networks,
     mcast_solicit,
     mdns_names,
@@ -28,6 +30,7 @@ from scanner.pipeline.l2_discovery import (
     nbstat_names,
     neighbour_macs,
     parse_pulse_l2,
+    pulse_discovery_warnings,
     run_l2_discovery,
     select_l2_networks,
     valid_hostname,
@@ -127,6 +130,7 @@ def test_artifact_keeps_every_key_and_adds_the_engine_ones(tmp_path: Path, monke
     assert set(artifact) == {
         "enabled", "networks", "alive_hosts", "hosts", "names_by_host", "name_evidence",
         "skipped_networks", "skipped_reason", "engine", "pulse_rate", "rate_divisor",
+        "neighbour_table", "discovery_complete", "warnings",
     }  # fmt: skip
     assert artifact["engine"] == "pulse"
     assert (artifact["pulse_rate"], artifact["rate_divisor"]) == (20, 5)
@@ -593,6 +597,208 @@ def test_without_an_interface_the_rate_divisor_uses_the_largest_retry_count(
     (neigh / "eth0" / "mcast_solicit").write_text("2", encoding="utf-8")
     result = run_l2_discovery(SCOPE, _cfg(max_rate=700, interface="eth0"), tmp_path)
     assert result["rate_divisor"] == 4
+
+
+def test_incomplete_reason_names_overflow_only_when_that_warning_is_present():
+    overflow = l2_incomplete_reason(
+        {
+            "discovery_complete": False,
+            "neighbour_table": {"candidates": 3, "occupied": 1, "gc_thresh2": 2, "gc_thresh3": 4},
+            "warnings": [{"code": "neighbour_table_overflow"}, {"code": "pulse_discovery_warning"}],
+        }
+    )
+    assert overflow is not None and overflow.startswith("L2 discovery may be incomplete: neighbour table overflow")
+    pulse_only = l2_incomplete_reason(
+        {"discovery_complete": False, "warnings": [{"code": "pulse_discovery_warning"}]}
+    )
+    assert pulse_only is not None
+    assert "neighbour table overflow" not in pulse_only
+    assert "pulse_discovery_warning" in pulse_only
+    assert l2_incomplete_reason({"discovery_complete": True, "warnings": []}) is None
+
+
+def test_suggested_thresh3_matches_the_script_sizing():
+    assert neighbour_table_target(1) == 4096
+    assert neighbour_table_target(2000) == 4096  # 2*N = 4000, floor 4096
+    assert neighbour_table_target(3000) == 8192  # 2*N = 6000
+    assert neighbour_table_target(1_000_000) is None  # above the 2^20 cap
+
+
+# --- neighbour table overflow (#612) ----------------------------------------
+
+def _set_gc_thresh(kernel, index: int, value: str) -> None:
+    (kernel.root / "neigh" / "default" / f"gc_thresh{index}").write_text(value, encoding="utf-8")
+
+
+def test_candidates_over_gc_thresh3_warn_but_the_sweep_still_runs(
+    tmp_path: Path, monkeypatch, kernel, caplog
+):
+    _set_gc_thresh(kernel, 2, "64")
+    _set_gc_thresh(kernel, 3, "100")  # the fixture sweep has 254 candidates and 13 ARP rows
+    calls = _pulse(monkeypatch)
+    with caplog.at_level("WARNING", logger="shapoclyack.l2-discovery"):
+        result = run_l2_discovery(SCOPE, _cfg(), tmp_path)
+
+    assert len(calls) == 1, "an overflow never skips the sweep"
+    assert result["skipped_reason"] is None
+    assert result["neighbour_table"] == {
+        "checked": True,
+        "gc_thresh2": 64,
+        "gc_thresh3": 100,
+        "candidates": 254,
+        "occupied": 13,
+        "suggested_gc_thresh3": 4096,
+        "suggested_command": "scripts/neigh-table-limits.sh --check --hosts 267",
+    }
+    assert result["discovery_complete"] is False
+    (warning,) = result["warnings"]
+    assert warning["code"] == "neighbour_table_overflow"
+    assert warning["exceeded"] == ["gc_thresh2", "gc_thresh3"]
+    assert "scripts/neigh-table-limits.sh" in warning["message"]
+    assert "docs/pulse-backend.md#l2-discovery" in caplog.text
+    assert "scripts/neigh-table-limits.sh" in caplog.text
+    artifact = json.loads((tmp_path / "l2_discovery.json").read_text(encoding="utf-8"))
+    assert artifact["discovery_complete"] is False
+    assert artifact["warnings"] == result["warnings"]
+
+
+def test_candidates_under_the_hard_cap_still_warn_above_gc_thresh2(tmp_path: Path, monkeypatch, kernel):
+    # 254 + 13 fits under 1024 and does not fit under the soft limit of 200.
+    _set_gc_thresh(kernel, 2, "200")
+    _set_gc_thresh(kernel, 3, "1024")
+    calls = _pulse(monkeypatch)
+    result = run_l2_discovery(SCOPE, _cfg(), tmp_path)
+
+    assert len(calls) == 1
+    assert result["discovery_complete"] is False
+    assert result["warnings"][0]["exceeded"] == ["gc_thresh2"]
+
+
+def test_rows_already_in_the_table_count_toward_the_cap(tmp_path: Path, monkeypatch, kernel):
+    _set_gc_thresh(kernel, 2, "260")
+    _set_gc_thresh(kernel, 3, "260")  # 254 candidates fit; 254 + 13 do not
+    calls = _pulse(monkeypatch)
+    result = run_l2_discovery(SCOPE, _cfg(), tmp_path)
+
+    assert len(calls) == 1
+    assert result["neighbour_table"]["occupied"] == 13
+    assert result["discovery_complete"] is False
+    assert result["warnings"][0]["exceeded"] == ["gc_thresh2", "gc_thresh3"]
+
+
+def test_candidates_equal_to_both_limits_raise_no_overflow_warning(tmp_path: Path, monkeypatch, kernel):
+    _set_gc_thresh(kernel, 2, "267")
+    _set_gc_thresh(kernel, 3, "267")
+    calls = _pulse(monkeypatch)
+    result = run_l2_discovery(SCOPE, _cfg(), tmp_path)
+
+    assert len(calls) == 1
+    assert result["neighbour_table"] == {
+        "checked": True,
+        "gc_thresh2": 267,
+        "gc_thresh3": 267,
+        "candidates": 254,
+        "occupied": 13,
+        "suggested_gc_thresh3": None,
+        "suggested_command": None,
+    }
+    assert result["discovery_complete"] is True
+    assert result["warnings"] == []
+
+
+def test_candidates_fitting_both_limits_raise_no_overflow_warning(tmp_path: Path, monkeypatch, kernel):
+    _set_gc_thresh(kernel, 2, "512")
+    _set_gc_thresh(kernel, 3, "1024")
+    calls = _pulse(monkeypatch)
+    result = run_l2_discovery(SCOPE, _cfg(), tmp_path)
+
+    assert len(calls) == 1
+    assert result["neighbour_table"] == {
+        "checked": True,
+        "gc_thresh2": 512,
+        "gc_thresh3": 1024,
+        "candidates": 254,
+        "occupied": 13,
+        "suggested_gc_thresh3": None,
+        "suggested_command": None,
+    }
+    assert result["discovery_complete"] is True
+    assert result["warnings"] == []
+    assert result["skipped_reason"] is None
+
+
+def test_unreadable_arp_table_does_not_invent_occupied_rows(tmp_path: Path, monkeypatch, kernel):
+    kernel.arp.unlink()
+    _set_gc_thresh(kernel, 3, "1024")
+    calls = _pulse(monkeypatch)
+    result = run_l2_discovery(SCOPE, _cfg(), tmp_path)
+
+    assert len(calls) == 1
+    assert result["neighbour_table"]["occupied"] is None
+    assert result["neighbour_table"]["checked"] is True
+    assert result["discovery_complete"] is True
+
+
+@pytest.mark.parametrize("value", [None, "-1", "0"])
+def test_unreadable_limits_never_fail_the_stage(tmp_path: Path, monkeypatch, kernel, value):
+    # No limit files, or garbage in them: the check is skipped, not failed.
+    if value is not None:
+        _set_gc_thresh(kernel, 2, value)
+        _set_gc_thresh(kernel, 3, value)
+    calls = _pulse(monkeypatch)
+    result = run_l2_discovery(SCOPE, _cfg(), tmp_path)
+
+    assert len(calls) == 1
+    assert result["skipped_reason"] is None
+    assert result["neighbour_table"]["checked"] is False
+    assert result["neighbour_table"]["gc_thresh2"] is None
+    assert result["neighbour_table"]["gc_thresh3"] is None
+    assert result["neighbour_table"]["candidates"] == 254
+    assert result["discovery_complete"] is True
+    assert result["warnings"] == []
+
+
+def test_pulse_discovery_warnings_are_kept_and_do_not_drop_hosts(tmp_path: Path, monkeypatch, kernel):
+    _set_gc_thresh(kernel, 2, "4096")
+    _set_gc_thresh(kernel, 3, "8192")
+    payload = json.loads(NAMES_JSON)
+    payload["discovery"] = {
+        "warnings": [
+            "ARP candidates exceed gc_thresh3",
+            {"message": "  neighbour   table overflow  "},
+            {"message": ""},
+            7,
+            "x" * 600,
+        ]
+    }
+    calls = _pulse(monkeypatch, stdout=json.dumps(payload))
+    result = run_l2_discovery(SCOPE, _cfg(), tmp_path)
+
+    assert len(calls) == 1
+    assert result["alive_hosts"]
+    assert result["discovery_complete"] is False
+    assert [item["code"] for item in result["warnings"]] == ["pulse_discovery_warning"] * 3
+    assert result["warnings"][1]["message"] == "neighbour table overflow"
+    assert len(result["warnings"][2]["message"]) == 500
+
+
+def test_a_report_without_discovery_warnings_is_not_marked_incomplete(tmp_path: Path, monkeypatch, kernel):
+    _set_gc_thresh(kernel, 2, "4096")
+    _set_gc_thresh(kernel, 3, "8192")
+    calls = _pulse(monkeypatch)
+    result = run_l2_discovery(SCOPE, _cfg(), tmp_path)
+
+    assert len(calls) == 1
+    assert result["warnings"] == []
+    assert result["discovery_complete"] is True
+
+
+def test_pulse_warnings_are_capped_and_ignore_non_text():
+    payload = {"discovery": {"warnings": [f"w{i}" for i in range(40)] + [{"no": "message"}, None]}}
+    warnings = pulse_discovery_warnings(payload)
+    assert len(warnings) == 32
+    assert warnings[0] == {"code": "pulse_discovery_warning", "message": "w0"}
+    assert pulse_discovery_warnings({"results": []}) == []
 
 
 # --- names: hostile and truncated banners ---------------------------------

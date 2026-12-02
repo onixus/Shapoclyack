@@ -17,9 +17,11 @@
 # is not a capability.
 #
 # L2 discovery on large segments: the node's neighbour table (gc_thresh3,
-# default 1024) bounds how many ARP candidates survive. It is host-wide and
-# cannot be set through securityContext.sysctls; raise it on the scanner nodes with
-# scripts/neigh-table-limits.sh (docs/pulse-backend.md, "Neighbour table limits").
+# default 1024) bounds how many ARP candidates survive. It is host-wide, shared
+# with every other workload on the node, and cannot be set through
+# securityContext.sysctls. This chart does not ship a DaemonSet for it. Raise
+# it in node bootstrap with scripts/neigh-table-limits.sh
+# (docs/operations.md, "Internal L2 and IPv6 discovery").
 #
 # Prerequisite, unchanged: nodes labelled `workload=scanner` and tainted
 # `scanner=true:NoSchedule`.

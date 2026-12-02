@@ -693,10 +693,14 @@ class PulseProbeConfig(BaseModel):
     # means ``OCTO_PULSE_PLUGINS_DIR``, else the checkout under
     # ``scanner/pipeline/pulse_data/plugins`` when those files are present,
     # else ``/var/lib/shapoclyack/pulse-plugins``. ``plugin_sources`` is the
-    # list ``scripts/fetch-pulse-plugins.sh`` installs; when it is non-empty
-    # a run refuses a directory whose receipt is a different set. Neither
-    # field is a per-profile override: a speed profile must not point the
-    # sensor at another repository.
+    # list ``scripts/fetch-pulse-plugins.sh`` installs. A branch or tag needs
+    # a full 40-character ``commit``; a ref that is that commit is checked
+    # after fetch. The fetch refuses a mutable ref unless
+    # ``SHAPO_PULSE_ALLOW_MUTABLE_REFS`` is exactly ``1`` (local development).
+    # When the list is non-empty a run refuses a directory whose receipt is a
+    # different set, and protected mode also refuses a source with no pin.
+    # Neither field is a per-profile override: a speed profile must not point
+    # the sensor at another repository.
     plugins: bool = True
     plugins_dir: str = Field(default="", max_length=4096)
     plugin_sources: list[PulsePluginSource] = Field(default_factory=list, max_length=MAX_SOURCES)

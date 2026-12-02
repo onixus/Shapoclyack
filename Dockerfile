@@ -25,7 +25,7 @@
 # Every stage is pinned by index digest, not only the final one (#313): a
 # build stage's toolchain ends up in the binaries just as surely as the base
 # ends up in the image. Renovate proposes the refresh as a reviewed PR.
-FROM golang:1.26.10-bookworm@sha256:fe3da92a5cb2881e4aa75e625cb0b7c50571632fb4cf340cbe53e6ccdcffdd51 AS go-tools
+FROM golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS go-tools
 
 # v3.11.1 is the first release that pins kin-openapi >= 0.144.0
 # (GHSA-r277-6w6q-xmqw); do not downgrade below it.
@@ -49,8 +49,9 @@ ARG NAABU_VERSION=v2.6.1
 #   x/net    v0.62.0   CVE-2026-78661 (html parser DoS) and CVE-2026-78669
 #                      (HTTP/2 SETTINGS flood DoS); all three tools. The
 #                      stdlib half of 78669 and CVE-2026-78667 need
-#                      Go >= 1.26.9; the go-tools digest carries 1.26.10
-#                      for CVE-2026-111943 (crypto/x509 CA trust mitigation)
+#                      Go >= 1.26.9; the go-tools digest carries 1.26.11
+#                      for CVE-2026-97054 (stdlib) on top of the 1.26.10
+#                      CVE-2026-111943 pin
 #   kin-openapi v0.149.0
 #                      CVE-2026-100349, -100351, -100352, -100353, -100354
 #                      (HIGH: DoS and an auth bypass; fixed across 0.146.0-
@@ -60,6 +61,8 @@ ARG NAABU_VERSION=v2.6.1
 #                      dnsx and naabu
 #   go-jose  v4.1.6    CVE-2026-116587 (DoS via crafted RSA parameters in JWKs,
 #                      HIGH); nuclei, which asks for v4.1.4
+#   otel/trace v1.47.0 CVE-2026-128085 (attribute truncation DoS); nuclei,
+#                      which still links v1.44.0
 #
 # A pin must be >= what every tool already requires: `go get` refuses to
 # downgrade a module a tool pins higher (naabu 2.6.1 requires utls v1.8.2)
@@ -69,7 +72,7 @@ ARG NAABU_VERSION=v2.6.1
 # finding: a pin the binary does not link in costs nothing, and a tool that
 # grows the dependency later inherits the fixed version rather than a fresh
 # advisory.
-ARG GO_SECURITY_PINS="golang.org/x/crypto@v0.58.0 github.com/go-git/go-git/v5@v5.19.2 golang.org/x/mod@v0.41.0 google.golang.org/grpc@v1.83.2 github.com/refraction-networking/utls@v1.8.2 golang.org/x/net@v0.62.0 github.com/getkin/kin-openapi@v0.149.0 github.com/klauspost/compress@v1.18.7 github.com/go-jose/go-jose/v4@v4.1.6"
+ARG GO_SECURITY_PINS="golang.org/x/crypto@v0.58.0 github.com/go-git/go-git/v5@v5.19.2 golang.org/x/mod@v0.41.0 google.golang.org/grpc@v1.83.2 github.com/refraction-networking/utls@v1.8.2 golang.org/x/net@v0.62.0 github.com/getkin/kin-openapi@v0.149.0 github.com/klauspost/compress@v1.18.7 github.com/go-jose/go-jose/v4@v4.1.6 go.opentelemetry.io/otel/trace@v1.47.0"
 
 # Keep builds on the reviewed, digest-pinned patched compiler. A dependency
 # requiring a newer compiler must fail rather than download an unpinned toolchain.
@@ -291,6 +294,12 @@ RUN set -eux; \
     # 1.5.7+dfsg-1+deb13u1; the pinned slim still has 1.5.7+dfsg-1.
     apt-get install -y --no-install-recommends --only-upgrade libzstd1; \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge '1.5.7+dfsg-1+deb13u1'; \
+    # glibc 2.41-12+deb13u5 (CVE-2026-8674 and the rest of that Debian batch).
+    # The pinned slim still has deb13u4.
+    apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin; \
+    for pkg in libc6 libc-bin; do \
+        dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$pkg")" ge '2.41-12+deb13u5'; \
+    done; \
     rm -rf /var/lib/apt/lists/*
 
 # Pulse CLI for service_probe.backend=pulse|hybrid (GenDec release; see docs/pulse-backend.md).

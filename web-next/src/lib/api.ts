@@ -5,6 +5,21 @@ import { isStepUpRefusal, useStepUpStore } from "@/lib/step-up";
 import type { WebAuthnAnswer, WebAuthnOptions } from "@/lib/webauthn";
 import type { AxiosError, InternalAxiosRequestConfig } from "axios";
 
+/**
+ * Browser copy of the access token (#314).
+ *
+ * It stays in localStorage on purpose. The refresh cookie rotates, and the
+ * API treats a second presentation of the same refresh token as theft and
+ * ends the session. A tab that waited on the cross-tab lock must therefore
+ * reuse the access token the winner stored (`getAccessToken()` inside the
+ * lock) instead of calling `/auth/refresh` again. The Zustand auth store
+ * does not keep a second copy.
+ *
+ * Residual risk: any script that runs on this origin can read the key until
+ * the access token expires or the console signs out. It is not placed in a
+ * JS-readable cookie. Keeping it only in memory and announcing it over a
+ * BroadcastChannel would miss a throttled tab and refresh the cookie twice.
+ */
 const TOKEN_KEY = "shapoclyack_access_token";
 const TENANT_KEY = "shapoclyack_active_tenant";
 
@@ -276,6 +291,9 @@ api.interceptors.response.use(
       }
       setAccessToken(null);
       if (!window.location.pathname.startsWith("/login")) {
+        // Full document load. The token is already cleared, so a client
+        // transition would keep the expired tree mounted.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
         window.location.href = "/login";
       }
     }

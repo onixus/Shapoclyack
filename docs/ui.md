@@ -195,6 +195,16 @@ back to a lock in `localStorage`. That one is best-effort — storage writes are
 not atomic across tabs — and two tabs refreshing in the same few milliseconds
 can still sign the user out; over https the Web Lock closes it.
 
+The access token itself also stays in `localStorage` (`shapoclyack_access_token`).
+Nothing else mirrors it. A tab that lost the lock reads the token the winner
+just wrote, because calling `/api/auth/refresh` a second time spends a cookie
+the server has already rotated and ends the session. Moving the token to memory
+and passing it on a `BroadcastChannel` would miss a throttled or discarded tab
+and cause that second refresh, so this console does not. Residual risk: script
+that runs on the console origin can read the key until the access token expires
+(`OCTO_ACCESS_TOKEN_EXPIRE_MINUTES`, fifteen minutes) or the user signs out.
+The refresh cookie stays `HttpOnly`.
+
 A refresh that fails without being refused (a `503`, a `5xx`, no network) is
 not retried until the `Retry-After` it came with, or fifteen seconds, has
 passed — an API that is down is not met with a refresh per render.
@@ -1351,7 +1361,7 @@ The scanner configurator on `/system` edits two installation settings:
 | Path | What the field does |
 |---|---|
 | `service_probe.pulse.plugins_dir` | Directory of `*.rhai` files. Empty keeps the usual order: `OCTO_PULSE_PLUGINS_DIR`, otherwise the checkout under `scanner/pipeline/pulse_data/plugins` when those files are present, otherwise `/var/lib/shapoclyack/pulse-plugins` |
-| `service_probe.pulse.plugin_sources` | Git repositories `scripts/fetch-pulse-plugins.sh` installs into that directory. Each row is a name, a repository URL, a ref, an optional 40-character commit and an optional directory inside the repository |
+| `service_probe.pulse.plugin_sources` | Git repositories `scripts/fetch-pulse-plugins.sh` installs into that directory. Each row is a name, a repository URL, a ref, the 40-character commit that ref must resolve to (omit it only when ref is that full commit), and an optional directory inside the repository. A branch or tag without that commit is refused. A cluster install does not set the local-development opt-in |
 
 An empty source list does not require a fetch receipt. A non-empty list must
 match `.shapoclyack-plugins.json` in the directory, or the run loads no

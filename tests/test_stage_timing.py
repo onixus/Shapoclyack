@@ -49,6 +49,29 @@ def test_incomplete_coverage_is_not_recorded_as_ok() -> None:
     assert "returncode=1" in timer.records[0].detail
     assert timer.as_dict()["top_stages"][0]["name"] == "nuclei"
     assert stage_outcome({"skipped_reason": "mail_posture.disabled"}) == ("skipped", "mail_posture.disabled")
+    overflow = {
+        "skipped_reason": None,
+        "discovery_complete": False,
+        "warnings": [{"code": "neighbour_table_overflow"}],
+    }
+    assert stage_outcome(overflow) == ("incomplete", "neighbour_table_overflow")
+    both = {
+        "discovery_complete": False,
+        "warnings": [{"code": "neighbour_table_overflow"}, {"code": "pulse_discovery_warning"}],
+    }
+    assert stage_outcome(both) == ("incomplete", "neighbour_table_overflow,pulse_discovery_warning")
+    pulse_only = {"discovery_complete": False, "warnings": [{"code": "pulse_discovery_warning"}]}
+    assert stage_outcome(pulse_only) == ("incomplete", "pulse_discovery_warning")
+    killed = {
+        "discovery_complete": False,
+        "skipped_reason": "arp.failed:TimeoutExpired",
+        "warnings": [{"code": "neighbour_table_overflow"}],
+    }
+    assert stage_outcome(killed) == (
+        "incomplete",
+        "neighbour_table_overflow; arp.failed:TimeoutExpired",
+    )
+    assert stage_outcome({"discovery_complete": True, "skipped_reason": None}) is None
     assert stage_outcome({"coverage": {"ran": True, "returncode": 0}}) is None
     disabled = {"coverage": {"ran": False, "returncode": None}, "skipped_reason": "nuclei.disabled"}
     assert stage_outcome(disabled) == ("skipped", "nuclei.disabled")

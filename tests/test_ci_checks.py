@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = REPO_ROOT / "scripts"
@@ -42,7 +43,7 @@ def test_production_probe_smoke_has_bounded_nonroot_writable_temporary_storage()
 
 @pytest.mark.parametrize(
     "name",
-    ["ci-lint.sh", "ci-pytest.sh", "ci-web.sh", "ci-semgrep.sh", "ci-dast.sh", "ci-jenkins-tests.sh"],
+    ["ci-lint.sh", "ci-pytest.sh", "ci-web.sh", "ci-npm-audit.sh", "ci-semgrep.sh", "ci-dast.sh", "ci-jenkins-tests.sh"],
 )
 def test_the_shared_scripts_are_executable(name: str):
     # Both pipelines invoke them as `scripts/<name>` rather than `bash …`, so
@@ -174,9 +175,18 @@ def test_the_lint_can_be_told_to_accept_a_different_ruff(tmp_path: Path):
 
 
 def _run_semgrep_with_stub_docker(
-    tmp_path: Path, *args: str, mount_holds_repo: bool = True
+    tmp_path: Path,
+    *args: str,
+    mount_holds_repo: bool = True,
+    report: dict | None = None,
+    extra_env: dict[str, str] | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    """Run scripts/ci-semgrep.sh against a stub ``docker`` that logs its argv."""
+    """Run scripts/ci-semgrep.sh against a stub ``docker`` that logs its argv.
+
+    ``report``, when given, is written where the script reads the JSON back:
+    ``<host-root>/<SEMGREP_JSON>``. The stub never creates that file, and a
+    missing report is a failed timeout gate, so a passing scan has to plant one.
+    """
     bindir = tmp_path / "bin"
     bindir.mkdir()
     log = tmp_path / "docker.log"
@@ -192,6 +202,17 @@ def _run_semgrep_with_stub_docker(
     stub.chmod(0o755)
 
     env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}")
+    # The developer's shell must not change the default timeout or report path
+    # these tests pin down.
+    env.pop("SEMGREP_TIMEOUT", None)
+    env.pop("SEMGREP_JSON", None)
+    if extra_env:
+        env.update(extra_env)
+    if report is not None:
+        host_root = Path(args[0]) if args else REPO_ROOT
+        destination = host_root / env.get("SEMGREP_JSON", "semgrep.json")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(json.dumps(report), encoding="utf-8")
     result = subprocess.run(
         [str(SCRIPTS / "ci-semgrep.sh"), *args],
         cwd=REPO_ROOT,
@@ -220,11 +241,31 @@ def test_the_sast_scan_refuses_a_mount_that_does_not_hold_the_repository(tmp_pat
 
 
 def test_the_sast_scan_mounts_the_root_it_is_given(tmp_path: Path):
-    result, calls = _run_semgrep_with_stub_docker(tmp_path, "/host/workspace")
+    host = tmp_path / "workspace"
+    host.mkdir()
+    result, calls = _run_semgrep_with_stub_docker(
+        tmp_path,
+        str(host),
+        report={"results": [], "errors": []},
+    )
     assert result.returncode == 0, result.stderr
     assert calls, "the script ran no docker command"
-    assert all("-v /host/workspace:/src" in call for call in calls)
-    assert sum("semgrep scan" in call for call in calls) == 2, "both passes have to run"
+    assert all(f"-v {host}:/src" in call for call in calls)
+    scans = [call for call in calls if "semgrep scan" in call]
+    assert len(scans) == 2, "both passes have to run"
+    for call in scans:
+        assert "--metrics=off" in call
+        assert "--timeout 60" in call
+        assert "--config p/security-audit" in call
+        assert "--config p/secrets" in call
+        assert "--config p/python" in call
+        assert "semgrep/semgrep:1.177.0@sha256:acaac22ffc7b7cc5926de0751b223bce0b2491c33d18422fa72f632c78d81198" in call
+    assert "--no-error" in scans[0]
+    assert "--json" in scans[0]
+    assert "--output semgrep.json" in scans[0]
+    assert "--severity ERROR" in scans[1] and "--error" in scans[1]
+    assert "--no-error" not in scans[1]
+    assert "--json" not in scans[1]
 
 
 _PIPELINES = {
@@ -261,10 +302,239 @@ def test_both_pipelines_call_the_same_scripts(script: str):
 
 @pytest.mark.parametrize("script", ["ci-lint.sh", "ci-pytest.sh"])
 def test_the_pr_gate_calls_the_same_scripts(script: str):
-    # The PR gate is the Python half only (no web, Semgrep or manifests), but
-    # that half goes through the same scripts, not a pytest line of its own.
+    # The PR gate does not build the console, run Semgrep, or render manifests.
+    # The Python half goes through the same scripts, not a pytest line of its own.
     assert f"scripts/{script}" in PR_GATE_WORKFLOW, f"pr-gate.yml does not call {script}"
     assert "python -m pytest" not in PR_GATE_WORKFLOW, "pr-gate.yml calls pytest directly"
+
+
+def test_npm_audit_uses_the_official_registry_and_fails_closed():
+    # One script, called by the PR gate and by the web gate. A mirror, a
+    # swallowed exit, or a raised audit level would hide a production advisory.
+    text = (SCRIPTS / "ci-npm-audit.sh").read_text(encoding="utf-8")
+    assert "https://registry.npmjs.org" in text
+    assert "--omit=dev" in text
+    assert "|| true" not in text
+    assert "audit-level" not in text
+    assert "continue-on-error" not in text
+    assert "ci-npm-audit.sh" in (SCRIPTS / "ci-web.sh").read_text(encoding="utf-8")
+    assert "scripts/ci-npm-audit.sh" in PR_GATE_WORKFLOW
+    assert "scripts/ci-npm-audit.sh" in CI_WORKFLOW or "ci-web.sh" in CI_WORKFLOW
+
+
+def _semgrep_gate(tmp_path: Path, payload: object) -> subprocess.CompletedProcess[str]:
+    report = tmp_path / "semgrep.json"
+    report.write_text(json.dumps(payload), encoding="utf-8")
+    return subprocess.run(
+        [sys.executable, str(SCRIPTS / "semgrep_timeout_gate.py"), str(report)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_semgrep_timeout_gate_names_the_path_and_rule_without_the_report(tmp_path: Path):
+    sentinel = "HUGE_REPORT_BLOB_" + ("x" * 20000)
+    result = _semgrep_gate(
+        tmp_path,
+        {
+            "results": [{"extra": {"message": sentinel}}],
+            "errors": [
+                {
+                    "type": "Syntax error",
+                    "path": "charts/templates/parse-me.yaml",
+                    "message": "yaml parse is expected and must not fail the gate",
+                },
+                {
+                    "code": 2,
+                    "level": "warn",
+                    "type": "Timeout",
+                    "path": "api/db/models.py",
+                    "rule_id": "python.lang.security.audit.dangerous-system-call-tainted-env-args",
+                    "message": sentinel,
+                },
+            ],
+        },
+    )
+    assert result.returncode != 0
+    assert "api/db/models.py" in result.stderr
+    assert "python.lang.security.audit.dangerous-system-call-tainted-env-args" in result.stderr
+    assert sentinel not in result.stderr
+    assert sentinel not in result.stdout
+    assert len(result.stderr) < 2000
+
+
+def test_semgrep_timeout_gate_passes_a_report_with_only_parse_errors(tmp_path: Path):
+    # Semgrep 1.177 writes a data-carrying variant as ["PartialParsing", [spans]].
+    # That shape must not raise, and must not fail the build.
+    result = _semgrep_gate(
+        tmp_path,
+        {
+            "results": [],
+            "errors": [
+                {"type": "Syntax error", "path": "vendor/tool.yaml", "message": "bad yaml"},
+                {"type": "Other syntax error", "path": "charts/shapoclyack/templates/job.yaml"},
+                {"type": {"PartialParsing": []}, "path": "k8s/helm/templates/x.yaml"},
+                {
+                    "type": [
+                        "PartialParsing",
+                        [
+                            {
+                                "path": "web-next/src/components/agent/agent-details-drawer.tsx",
+                                "start": {"line": 285, "col": 28, "offset": 0},
+                                "end": {"line": 285, "col": 36, "offset": 8},
+                            }
+                        ],
+                    ],
+                    "path": "web-next/src/components/agent/agent-details-drawer.tsx",
+                    "message": "`& Labels` was unexpected",
+                },
+            ],
+        },
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+
+
+def test_semgrep_timeout_gate_passes_when_there_are_no_errors(tmp_path: Path):
+    assert _semgrep_gate(tmp_path, {"results": [], "errors": []}).returncode == 0
+    assert _semgrep_gate(tmp_path, {"results": []}).returncode == 0
+
+
+def test_semgrep_timeout_gate_rejects_a_timeout_encoded_as_a_variant_list(tmp_path: Path):
+    result = _semgrep_gate(
+        tmp_path,
+        {
+            "errors": [
+                {
+                    "type": ["Timeout", []],
+                    "path": "api/db/models.py",
+                    "rule_id": "python.lang.security.audit.dangerous-system-call-tainted-env-args",
+                }
+            ]
+        },
+    )
+    assert result.returncode != 0
+    assert "api/db/models.py" in result.stderr
+    assert "python.lang.security.audit.dangerous-system-call-tainted-env-args" in result.stderr
+
+
+def test_semgrep_timeout_gate_rejects_an_interfile_timeout(tmp_path: Path):
+    result = _semgrep_gate(
+        tmp_path,
+        {
+            "errors": [
+                {
+                    "type": "TimeoutDuringInterfile",
+                    "path": "api/db/models.py",
+                    "rule_id": "python.lang.security.audit.dangerous-system-call-tainted-env-args",
+                }
+            ]
+        },
+    )
+    assert result.returncode != 0
+    assert "api/db/models.py" in result.stderr
+    assert "python.lang.security.audit.dangerous-system-call-tainted-env-args" in result.stderr
+
+
+def test_semgrep_timeout_gate_rejects_an_unreadable_report(tmp_path: Path):
+    missing = tmp_path / "no-such.json"
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "semgrep_timeout_gate.py"), str(missing)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert str(missing) in result.stderr
+
+    broken = tmp_path / "broken.json"
+    broken.write_text("{", encoding="utf-8")
+    broken_result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "semgrep_timeout_gate.py"), str(broken)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert broken_result.returncode != 0
+    assert str(broken) in broken_result.stderr
+
+
+def test_the_sast_scan_fails_when_the_report_has_a_timeout(tmp_path: Path):
+    """The docker stub exits 0, which is what ``--no-error`` does on a timeout."""
+    host = tmp_path / "workspace"
+    host.mkdir()
+    sentinel = "HUGE_REPORT_BLOB_" + ("y" * 20000)
+    result, calls = _run_semgrep_with_stub_docker(
+        tmp_path,
+        str(host),
+        report={
+            "results": [{"check_id": "unused", "extra": {"message": sentinel}}],
+            "errors": [
+                {
+                    "type": "Syntax error",
+                    "path": "charts/templates/parse-me.yaml",
+                    "message": sentinel,
+                },
+                {
+                    "type": "Timeout",
+                    "path": "api/db/models.py",
+                    "rule_id": "python.lang.security.audit.dangerous-system-call-tainted-env-args",
+                    "message": sentinel,
+                },
+            ],
+        },
+    )
+    assert result.returncode != 0
+    assert "api/db/models.py" in result.stderr
+    assert "python.lang.security.audit.dangerous-system-call-tainted-env-args" in result.stderr
+    assert sentinel not in result.stderr
+    assert sentinel not in result.stdout
+    assert len(result.stderr) < 4000
+    assert sum("semgrep scan" in call for call in calls) == 2, "the ERROR pass still runs"
+
+
+def test_the_sast_scan_accepts_a_report_whose_only_errors_are_parse_errors(tmp_path: Path):
+    host = tmp_path / "workspace"
+    host.mkdir()
+    result, calls = _run_semgrep_with_stub_docker(
+        tmp_path,
+        str(host),
+        report={
+            "errors": [
+                {"type": "Syntax error", "path": "vendor/helm/templates/job.yaml", "message": "bad"},
+            ]
+        },
+    )
+    assert result.returncode == 0, result.stderr
+    assert sum("semgrep scan" in call for call in calls) == 2
+
+
+def test_the_sast_scan_refuses_an_unlimited_rule_timeout(tmp_path: Path):
+    result, calls = _run_semgrep_with_stub_docker(
+        tmp_path,
+        extra_env={"SEMGREP_TIMEOUT": "0"},
+    )
+    assert result.returncode != 0
+    assert "SEMGREP_TIMEOUT" in result.stderr
+    assert not any("semgrep scan" in call for call in calls)
+
+
+def test_the_sast_scan_honours_a_bounded_timeout_override(tmp_path: Path):
+    host = tmp_path / "workspace"
+    host.mkdir()
+    result, calls = _run_semgrep_with_stub_docker(
+        tmp_path,
+        str(host),
+        report={"errors": []},
+        extra_env={"SEMGREP_TIMEOUT": "45"},
+    )
+    assert result.returncode == 0, result.stderr
+    scans = [call for call in calls if "semgrep scan" in call]
+    assert len(scans) == 2
+    assert all("--timeout 45" in call for call in scans)
+    assert "--no-error" in scans[0]
+    assert "--severity ERROR" in scans[1] and "--error" in scans[1]
 
 
 def test_ruff_targets_the_oldest_python_the_matrix_runs():
@@ -434,3 +704,94 @@ def test_ci_fails_when_passing_assertions_hide_unhandled_errors(tmp_path, failur
             for line in (tmp_path / "nested-junit-timings.jsonl").read_text().splitlines()
         ]
         assert any(record.get("outcome") == "failed" for record in records)
+
+
+# --- GitHub Actions pins ---------------------------------------------------
+#
+# A tag such as actions/checkout@v4 is a name the publisher can move. The
+# release workflow already pins third-party actions to a commit SHA and keeps
+# the release in a comment; every other external uses: follows that. A local
+# ./.github/actions/... step is this repository, so it stays a path.
+
+_ACTION_GLOBS = ("*.yml", "*.yaml")
+_USES_LINE = re.compile(r"^(\s*)(?:-\s*)?uses:\s*(\S+)(?:\s+#\s*(\S.*?))?\s*$")
+_PINNED_ACTION = re.compile(r"^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+@[0-9a-f]{40}$")
+_VERSION_COMMENT = re.compile(r"^v\d+(?:\.\d+)*$")
+
+
+def _action_definition_files() -> list[Path]:
+    workflows = REPO_ROOT / ".github" / "workflows"
+    actions = REPO_ROOT / ".github" / "actions"
+    files: list[Path] = []
+    for pattern in _ACTION_GLOBS:
+        files.extend(workflows.glob(pattern))
+        files.extend(actions.rglob(f"action{pattern[1:]}"))
+    return sorted(files)
+
+
+def _uses_values(node: object) -> list[str]:
+    found: list[str] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "uses":
+                if not isinstance(value, str):
+                    raise AssertionError(f"uses: is not a string ({value!r})")
+                found.append(value)
+            else:
+                found.extend(_uses_values(value))
+    elif isinstance(node, list):
+        for item in node:
+            found.extend(_uses_values(item))
+    return found
+
+
+def _action_pin_problems(text: str) -> list[str]:
+    """Mutable external refs, and pinned refs with no release comment."""
+    problems: list[str] = []
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("#"):
+            continue
+        match = _USES_LINE.match(line)
+        if match is None:
+            if re.match(r"^\s*(?:-\s*)?uses:\s*", line):
+                problems.append(f"{lineno}: unreadable uses")
+            continue
+        ref, comment = match.group(2), match.group(3)
+        if ref.startswith("./"):
+            continue
+        if _PINNED_ACTION.fullmatch(ref) is None:
+            problems.append(f"{lineno}: mutable action ref {ref}")
+            continue
+        token = comment.split()[0] if comment else ""
+        if _VERSION_COMMENT.fullmatch(token) is None:
+            problems.append(f"{lineno}: {ref} needs a version comment (# v1.2.3)")
+    return problems
+
+
+def test_external_actions_are_pinned_to_commits():
+    files = _action_definition_files()
+    assert files, "expected workflow and composite action files"
+    problems: list[str] = []
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        relative = path.relative_to(REPO_ROOT)
+        declared = _uses_values(yaml.safe_load(text))
+        lined = [
+            match.group(2)
+            for line in text.splitlines()
+            if not line.lstrip().startswith("#")
+            for match in [_USES_LINE.match(line)]
+            if match is not None
+        ]
+        if sorted(declared) != sorted(lined):
+            problems.append(f"{relative}: uses: is not a single line")
+        problems.extend(f"{relative}:{item}" for item in _action_pin_problems(text))
+    assert not problems, "unpinned actions:\n" + "\n".join(problems)
+
+
+def test_action_pin_rule_rejects_tags_and_allows_local_actions():
+    checkout = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+    assert _action_pin_problems("      - uses: actions/checkout@v4\n")
+    assert _action_pin_problems("        uses: ./.github/actions/synthetic-load-test\n") == []
+    assert _action_pin_problems(f"      - uses: {checkout} # v4.4.0\n") == []
+    assert _action_pin_problems(f"      - uses: {checkout}\n")

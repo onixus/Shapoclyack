@@ -61,6 +61,12 @@ RUN set -eux; \
         libxfixes3 \
         libxkbcommon0 \
         libxrandr2; \
+    # glibc 2.41-12+deb13u5 (CVE-2026-8674 and the rest of that Debian batch).
+    # The pinned slim still has deb13u4. Chromium's libraries pull libc6 in.
+    apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin; \
+    for pkg in libc6 libc-bin; do \
+        dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$pkg")" ge '2.41-12+deb13u5'; \
+    done; \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
