@@ -60,6 +60,12 @@ RUN set -eux; \
     # 1.5.7+dfsg-1+deb13u1; the pinned slim still has 1.5.7+dfsg-1.
     apt-get install -y --no-install-recommends --only-upgrade libzstd1; \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge '1.5.7+dfsg-1+deb13u1'; \
+    # glibc 2.41-12+deb13u5 (CVE-2026-8674 and the rest of that Debian batch).
+    # The pinned slim still has deb13u4.
+    apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin; \
+    for pkg in libc6 libc-bin; do \
+        dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$pkg")" ge '2.41-12+deb13u5'; \
+    done; \
     rm -rf /var/lib/apt/lists/*
 # Copy only client binaries, helpers, config and provenance; no vulnerable
 # distro copy, SSH server, host keys or privileged signing helper ships.

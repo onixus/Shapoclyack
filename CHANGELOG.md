@@ -6,6 +6,10 @@ All notable changes to Shapoclyack are documented in this file.
 
 ### Security
 
+- Scanner, API, all-in-one and screenshot-worker images upgrade `libc6` and
+  `libc-bin` to `2.41-12+deb13u5` (CVE-2026-8674 and the rest of that Debian
+  batch). dnsx, naabu and nuclei are rebuilt on Go 1.26.11 (CVE-2026-97054),
+  and nuclei pins `go.opentelemetry.io/otel/trace` v1.47.0 (CVE-2026-128085).
 - `fpdf2` 2.8.7 → 2.8.8 (CVE-2026-114610, CVE-2026-114609). `PyJWT` 2.14.0 →
   2.15.0 (PYSEC-2026-4141 / CVE-2026-101918, PYSEC-2026-4183 / CVE-2026-102275).
   OpenTelemetry API, SDK and OTLP HTTP exporter 1.31.1 → 1.45.2, FastAPI
