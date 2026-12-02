@@ -27,6 +27,11 @@ jobs:
           # Keyed on what is installed (#313): a relock that moves only a
           # transitive pin leaves requirements*.txt, the default key, as is.
           cache-dependency-path: requirements-dev.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: web-next/package-lock.json
 
       - name: Install Python dependencies
         # The hash-pinned lock, not requirements-dev.txt (#313); quoted
@@ -59,3 +64,9 @@ jobs:
           # one, tests/test_helm_chart.py must fail, not skip (#341).
           OCTO_REQUIRE_HELM: "1"
         run: ./scripts/ci-pytest.sh --maxfail=1
+
+      # Same script as scripts/ci-web.sh. Production advisories fail this
+      # required check; the official registry is hardcoded in the script so a
+      # developer mirror cannot hide them.
+      - name: Audit npm dependencies
+        run: ./scripts/ci-npm-audit.sh

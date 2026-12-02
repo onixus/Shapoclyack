@@ -296,9 +296,12 @@ The required automatic check is the **PR gate**,
 `.github/workflows/pr-gate.yml` (check `Python lint and unit tests`, on
 `pull_request` to `main`, `merge_group` and by hand). It is deliberately cheap:
 one Python 3.12 job with no PostgreSQL, NATS, images or web build —
-`scripts/ci-lint.sh`, `compileall`, `scripts/ci-sdk.sh` and `scripts/ci-pytest.sh` with
-`OCTO_REQUIRE_INTEGRATION=0 COV_FAIL_UNDER=0`, because the database suites skip
-there and the 85% coverage gate is about the run that includes them. It proves
+`scripts/ci-lint.sh`, `compileall`, `scripts/ci-sdk.sh`, `scripts/ci-pytest.sh` with
+`OCTO_REQUIRE_INTEGRATION=0 COV_FAIL_UNDER=0`, and `scripts/ci-npm-audit.sh`
+for `web-next` against the official npm registry. The database suites skip
+there and the 85% coverage gate is about the run that includes them. The npm
+audit fails that same required check when a production dependency has a known
+advisory; it does not build the console. The gate proves
 less than Jenkins and does not replace it; see
 [`.github/PR_GATE.md`](../.github/PR_GATE.md). Python 3.11 is not run in the
 gate. Helm and kubectl are required in this runner (`OCTO_REQUIRE_HELM=1`)
@@ -314,8 +317,9 @@ or a widened token fails it.
 **The checks themselves live in `scripts/`, not in any pipeline.** Lint, the
 test run, the web-next gate and the Semgrep scan are `scripts/ci-lint.sh`,
 `scripts/ci-pytest.sh`, `scripts/ci-web.sh` and `scripts/ci-semgrep.sh`, and
-the Jenkinsfile and `ci.yml` both call them; the PR gate calls the first two
-and checks the generated SDK with `scripts/ci-sdk.sh`.
+the Jenkinsfile and `ci.yml` both call them; the PR gate calls the first two,
+checks the generated SDK with `scripts/ci-sdk.sh`, and audits `web-next`
+dependencies with `scripts/ci-npm-audit.sh` (also invoked from `ci-web.sh`).
 Spelled out twice they had drifted — Ruff `0.15.22` here against `0.15.20`
 there, `agent/` linted by neither, Semgrep and the Prometheus-rules validation
 in Jenkins only. `tests/test_ci_checks.py` fails if a pipeline starts spelling

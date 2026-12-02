@@ -29,8 +29,9 @@ EXPECTED_RUNS = [
     "python -m compileall scanner api tests agent",
     "./scripts/ci-sdk.sh",
     "./scripts/ci-pytest.sh --maxfail=1",
+    "./scripts/ci-npm-audit.sh",
 ]
-EXPECTED_USES = ["actions/checkout@v4", "actions/setup-python@v5"]
+EXPECTED_USES = ["actions/checkout@v4", "actions/setup-python@v5", "actions/setup-node@v4"]
 
 # Keys a step may carry. `continue-on-error`, `if`, `shell` and
 # `working-directory` are absent on purpose: each can turn a failing step into

@@ -276,6 +276,9 @@ api.interceptors.response.use(
       }
       setAccessToken(null);
       if (!window.location.pathname.startsWith("/login")) {
+        // Full document load. The token is already cleared, so a client
+        // transition would keep the expired tree mounted.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
         window.location.href = "/login";
       }
     }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# ci-web.sh: the web-next gate (install, lint, typecheck, test, build).
+# ci-web.sh: the web-next gate (install, dependency audit, lint, typecheck, test, build).
 #
 # Takes the directory to build in, because the Jenkins stage does not build in
 # the workspace: on macOS the workspace is a VirtioFS bind mount, and `npm ci`
@@ -23,6 +23,9 @@ fi
 cd "${WEB_DIR}"
 echo "[web] building in ${WEB_DIR}"
 npm ci
+# Same audit the PR gate runs. WEB_DIR may be a copy outside the repo (Jenkins
+# avoids unpacking node_modules onto a VirtioFS workspace).
+"${ROOT_DIR}/scripts/ci-npm-audit.sh" "${WEB_DIR}"
 npm run lint
 npm run typecheck
 npm test

@@ -399,7 +399,7 @@ pipeline {
                   mkdir -p "$BUILD_DIR"
                   cp -R web-next/. "$BUILD_DIR/"
                   rm -rf "$BUILD_DIR/node_modules" "$BUILD_DIR/.next"
-                  # Сами шаги (ci/lint/typecheck/test/build) — в scripts/ci-web.sh,
+                  # Сами шаги (ci/audit/lint/typecheck/test/build) — в scripts/ci-web.sh,
                   # общем с ci.yml; здесь остаётся только копия мимо VirtioFS.
                   scripts/ci-web.sh "$BUILD_DIR"
                 '''

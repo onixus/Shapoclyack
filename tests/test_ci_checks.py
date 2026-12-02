@@ -42,7 +42,7 @@ def test_production_probe_smoke_has_bounded_nonroot_writable_temporary_storage()
 
 @pytest.mark.parametrize(
     "name",
-    ["ci-lint.sh", "ci-pytest.sh", "ci-web.sh", "ci-semgrep.sh", "ci-dast.sh", "ci-jenkins-tests.sh"],
+    ["ci-lint.sh", "ci-pytest.sh", "ci-web.sh", "ci-npm-audit.sh", "ci-semgrep.sh", "ci-dast.sh", "ci-jenkins-tests.sh"],
 )
 def test_the_shared_scripts_are_executable(name: str):
     # Both pipelines invoke them as `scripts/<name>` rather than `bash …`, so
@@ -261,10 +261,24 @@ def test_both_pipelines_call_the_same_scripts(script: str):
 
 @pytest.mark.parametrize("script", ["ci-lint.sh", "ci-pytest.sh"])
 def test_the_pr_gate_calls_the_same_scripts(script: str):
-    # The PR gate is the Python half only (no web, Semgrep or manifests), but
-    # that half goes through the same scripts, not a pytest line of its own.
+    # The PR gate does not build the console, run Semgrep, or render manifests.
+    # The Python half goes through the same scripts, not a pytest line of its own.
     assert f"scripts/{script}" in PR_GATE_WORKFLOW, f"pr-gate.yml does not call {script}"
     assert "python -m pytest" not in PR_GATE_WORKFLOW, "pr-gate.yml calls pytest directly"
+
+
+def test_npm_audit_uses_the_official_registry_and_fails_closed():
+    # One script, called by the PR gate and by the web gate. A mirror, a
+    # swallowed exit, or a raised audit level would hide a production advisory.
+    text = (SCRIPTS / "ci-npm-audit.sh").read_text(encoding="utf-8")
+    assert "https://registry.npmjs.org" in text
+    assert "--omit=dev" in text
+    assert "|| true" not in text
+    assert "audit-level" not in text
+    assert "continue-on-error" not in text
+    assert "ci-npm-audit.sh" in (SCRIPTS / "ci-web.sh").read_text(encoding="utf-8")
+    assert "scripts/ci-npm-audit.sh" in PR_GATE_WORKFLOW
+    assert "scripts/ci-npm-audit.sh" in CI_WORKFLOW or "ci-web.sh" in CI_WORKFLOW
 
 
 def test_ruff_targets_the_oldest_python_the_matrix_runs():
