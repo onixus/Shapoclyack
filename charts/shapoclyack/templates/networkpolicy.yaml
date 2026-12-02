@@ -157,7 +157,8 @@ spec:
   # Same spec as base/screenshot-worker/networkpolicy.yaml. Defense in depth
   # for the per-capture proxy, not a replacement. except carves only its own
   # ipBlock and must be a strict subset. Where the CNI honors except, the wide
-  # TCP rule drops 0.0.0.0/8, 169.254.0.0/16, 100.100.100.200/32, ::/128,
+  # TCP rule drops 0.0.0.0/8, 169.254.0.0/16, 100.100.100.200/32,
+  # 168.63.129.16/32, ::/128,
   # fe80::/10, and fd00:ec2::254/128. RFC1918, the rest of CGNAT, and ULA stay
   # open (private scan targets overlap cluster CIDRs). Loopback is not carved
   # out: the proxy binds 127.0.0.1, and NetworkPolicy does not see lo
@@ -186,6 +187,7 @@ spec:
         - 0.0.0.0/8
         - 169.254.0.0/16
         - 100.100.100.200/32
+        - 168.63.129.16/32
     - ipBlock:
         cidr: "::/0"
         except:

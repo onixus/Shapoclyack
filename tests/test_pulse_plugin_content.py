@@ -550,6 +550,24 @@ def test_a_branch_commit_mismatch_is_refused(tmp_path: Path, monkeypatch: pytest
     assert any("fetch" in args for args in calls)
 
 
+def test_uppercase_commit_pin_matches_lowercase_rev_parse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    _protect(monkeypatch)
+    calls: list[list[str]] = []
+    resolved = "a" * 40
+    monkeypatch.setattr(content, "_git", _scripted_git(resolved, calls))
+    source = content.PulsePluginSource.model_construct(
+        name="acme",
+        repo="https://git.example/plugins.git",
+        ref="main",
+        commit=resolved.upper(),
+        path="",
+    )
+    work = tmp_path / "work"
+    work.mkdir()
+    _root, commit = content._checkout(work, source)
+    assert commit == resolved
+
+
 def test_a_full_commit_ref_mismatch_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     _protect(monkeypatch)
     calls: list[list[str]] = []

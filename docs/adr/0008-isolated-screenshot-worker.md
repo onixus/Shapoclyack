@@ -130,7 +130,8 @@ New base component `k8s/shapoclyack/base/screenshot-worker/`:
   the datastores' own ingress policies. It allows DNS (UDP/TCP 53 to pods in
   any namespace, plus NodeLocal DNSCache `169.254.20.10`) and TCP to scan
   targets. `ipBlock.except` drops `0.0.0.0/8`, IPv4 link-local
-  `169.254.0.0/16`, Alibaba IMDS `100.100.100.200/32`, IPv6 unspecified
+  `169.254.0.0/16`, Alibaba IMDS `100.100.100.200/32`, Azure wire server
+  `168.63.129.16/32`, IPv6 unspecified
   `::/128`, IPv6 link-local `fe80::/10`, and AWS IPv6 IMDS `fd00:ec2::254/128`
   from those wide rules only. RFC1918, the rest of CGNAT, and IPv6 ULA stay
   open because private scan targets are required; those ranges overlap

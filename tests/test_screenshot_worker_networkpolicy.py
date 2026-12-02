@@ -131,7 +131,12 @@ def test_except_is_a_strict_subset_and_does_not_swallow_scan_ranges() -> None:
     assert all(rule.get("to") for rule in spec["egress"])
     blocks = _blocks(spec)
     by_cidr = {block["cidr"]: set(block.get("except") or []) for block in blocks}
-    assert by_cidr["0.0.0.0/0"] == {"0.0.0.0/8", "169.254.0.0/16", "100.100.100.200/32"}
+    assert by_cidr["0.0.0.0/0"] == {
+        "0.0.0.0/8",
+        "169.254.0.0/16",
+        "100.100.100.200/32",
+        "168.63.129.16/32",
+    }
     assert by_cidr["::/0"] == {"::/128", "fe80::/10", "fd00:ec2::254/128"}
     assert by_cidr["169.254.20.10/32"] == set()
     for block in blocks:
@@ -155,6 +160,7 @@ def test_metadata_is_denied_and_private_scan_targets_stay_reachable() -> None:
         "169.254.170.2",
         "169.254.1.1",
         "100.100.100.200",
+        "168.63.129.16",
         "::",
         "fe80::1",
         "fd00:ec2::254",

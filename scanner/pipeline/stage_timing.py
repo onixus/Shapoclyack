@@ -113,8 +113,9 @@ def stage_outcome(result: Any) -> tuple[str, str] | None:
     coverage = result.get("coverage")
     reason = result.get("skipped_reason")
     if not isinstance(coverage, dict):
-        if reason:
-            return "skipped", str(reason)
+        # A sweep that overflowed the neighbour table and was then killed still
+        # carries discovery_complete: false. skipped_reason alone would hide
+        # that and let a run diff treat the stage as merely not started.
         # True, or a missing key, is not a claim that the stage finished.
         if result.get("discovery_complete") is False:
             warnings = result.get("warnings")
@@ -123,7 +124,12 @@ def stage_outcome(result: Any) -> tuple[str, str] | None:
                 for item in warnings
                 if isinstance(item, dict) and item.get("code")
             ] if isinstance(warnings, list) else []
-            return "incomplete", ",".join(codes) or "discovery_incomplete"
+            detail = ",".join(codes) or "discovery_incomplete"
+            if reason:
+                return "incomplete", f"{detail}; {reason}"
+            return "incomplete", detail
+        if reason:
+            return "skipped", str(reason)
         return None
     web: tuple[str, str] | None = None
     if coverage.get("ran") is False:

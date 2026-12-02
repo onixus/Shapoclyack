@@ -287,6 +287,7 @@ including RFC1918. Where the CNI enforces NetworkPolicy and honors
 `ipBlock.except`, the wide rules are TCP to `0.0.0.0/0` and `::/0` minus
 `0.0.0.0/8`, IPv4 link-local `169.254.0.0/16` (which includes
 `169.254.169.254` and `169.254.170.2`), Alibaba IMDS `100.100.100.200/32`,
+Azure wire server `168.63.129.16/32`,
 IPv6 unspecified `::/128`, IPv6 link-local `fe80::/10`, and AWS IPv6 IMDS
 `fd00:ec2::254/128`. DNS (UDP/TCP 53) is allowed to pods in any namespace and
 to NodeLocal DNSCache `169.254.20.10` only. The rest of CGNAT and IPv6 ULA

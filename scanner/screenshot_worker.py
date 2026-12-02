@@ -26,7 +26,11 @@ and broadcast destinations are refused, including IPv4-mapped and NAT64
 forms of those addresses. Hostname comparison is not treated as a DNS pin:
 Chromium is forced through a loopback proxy that resolves each connection
 and dials the address it just checked. QUIC and WebRTC are disabled so they
-cannot bypass that proxy. Proxy or resolver failure is ``capture_failed``.
+cannot bypass that proxy. Playwright is told ``bypass="<-loopback>"`` so
+loopback is not excluded even when
+``PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK`` is set, and the
+launch args repeat that token. Proxy or resolver failure is
+``capture_failed``.
 
 HONESTY: redaction covers obvious form fields only (the shared
 ``REDACT_SCRIPT``). Unredacted pixels are never returned. Errors are the
@@ -108,16 +112,23 @@ def chromium_args() -> list[str]:
     """Headless launch args. ``--no-sandbox`` only when the container asks.
 
     QUIC, WebRTC, and DNS prefetch are disabled because they can leave the
-    HTTP proxy. ``--no-sandbox`` is still not added unless the container sets
+    HTTP proxy. ``--proxy-bypass-list=<-loopback>`` is Chromium's "do not
+    bypass loopback"; it matches the proxy dict so a context that dropped
+    Playwright's own prepend still cannot dial 127.0.0.1 directly.
+    ``--host-resolver-rules`` blocks DoH from answering a name the proxy did
+    not resolve. ``--no-sandbox`` is still not added unless the container sets
     ``SCREENSHOT_WORKER_NO_SANDBOX=1``.
     """
     args = [
         "--disable-dev-shm-usage",
         "--disable-quic",
         "--disable-webrtc",
+        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
         "--dns-prefetch-disable",
         "--disable-background-networking",
         "--disable-features=WebRTC,DnsOverHttps,PrefetchPrivacyChanges",
+        "--proxy-bypass-list=<-loopback>",
+        "--host-resolver-rules=MAP *.local ~NOTFOUND, MAP *.localdomain ~NOTFOUND, MAP *.localhost ~NOTFOUND, EXCLUDE 127.0.0.1",
     ]
     if no_sandbox():
         args.append("--no-sandbox")

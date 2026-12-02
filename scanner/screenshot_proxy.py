@@ -12,6 +12,13 @@ The proxy listens on 127.0.0.1 only, on an ephemeral port, and requires a
 fresh password. It is started for one capture and closed in ``finally``.
 Startup, DNS, and dial failures are empty proxy errors — no exception text
 and no upstream bytes.
+
+Playwright 1.65 forces loopback *through* the proxy (``<-loopback>``) unless
+``PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK`` is set or ``bypass``
+already names a loopback token. An empty bypass does not pin that. The
+worker therefore passes ``bypass="<-loopback>"`` so the flag is the same in
+both modes, and Chromium is launched with ``--proxy-bypass-list=<-loopback>``
+so a direct launch cannot grow a bypass the context did not ask for.
 """
 
 from __future__ import annotations
@@ -62,9 +69,14 @@ _IMDS_V4 = frozenset(
         ipaddress.IPv4Address("169.254.169.254"),
         ipaddress.IPv4Address("169.254.170.2"),
         ipaddress.IPv4Address("100.100.100.200"),
+        # Azure wire server. Not link-local, so ``is_global`` would pass it.
+        # The worker NetworkPolicy also excepts this /32 from 0.0.0.0/0.
+        ipaddress.IPv4Address("168.63.129.16"),
     }
 )
 _IMDS_V6 = frozenset({ipaddress.IPv6Address("fd00:ec2::254")})
+# Deprecated site-local (RFC 3879). ``ipaddress`` calls it global.
+_SITE_LOCAL = ipaddress.IPv6Network("fec0::/10")
 _BLOCKED_NAMES = frozenset(
     {
         "localhost",
@@ -72,6 +84,12 @@ _BLOCKED_NAMES = frozenset(
         "metadata.google.internal",
         "metadata.goog",
     }
+)
+# mDNS and name-resolution special-use names. Resolving them is not a capture.
+_BLOCKED_SUFFIXES = (
+    ".localhost",
+    ".local",
+    ".localdomain",
 )
 _HOP_HEADERS = frozenset(
     {
@@ -124,10 +142,12 @@ def _forbidden_judged(address: ipaddress.IPv4Address | ipaddress.IPv6Address) ->
         )
     return bool(
         address in _IMDS_V6
+        or address in _SITE_LOCAL
         or address.is_loopback
         or address.is_link_local
         or address.is_multicast
         or address.is_unspecified
+        or address.is_reserved
     )
 
 
@@ -182,7 +202,7 @@ def obfuscated_ip_host(host: str) -> bool:
 
 def blocked_name(host: str) -> bool:
     name = host.lower().rstrip(".")
-    return name in _BLOCKED_NAMES or name.endswith(".localhost")
+    return name in _BLOCKED_NAMES or name.endswith(_BLOCKED_SUFFIXES)
 
 
 def initial_host_forbidden(host: str) -> bool:
@@ -436,10 +456,19 @@ def _bidi(left: socket.socket, right: socket.socket, limit: int, deadline: float
     for thread in threads:
         remaining = deadline - time.monotonic()
         thread.join(timeout=max(0.1, remaining))
+    # A stalled peer must not hold the connection slot until process exit.
+    # ``_pump`` only notices the deadline on its next ``recv`` timeout.
+    for sock in (left, right):
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
 
 
 class _ProxyServer(socketserver.ThreadingTCPServer):
-    allow_reuse_address = True
+    # Ephemeral port. Reuse would let another process bind the same port in
+    # the TIME_WAIT window after close and answer the next capture.
+    allow_reuse_address = False
     daemon_threads = True
     request_queue_size = 16
 
@@ -485,11 +514,20 @@ class CaptureProxy:
         return int(self._httpd.server_address[1])
 
     def playwright_proxy(self) -> dict[str, str]:
-        """Proxy dict for Playwright. No bypass list: loopback is not excluded."""
+        """Proxy dict for Playwright.
+
+        ``<-loopback>`` is Chromium's "do not bypass the proxy for loopback".
+        Playwright 1.65 prepends that token itself unless
+        ``PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK`` is set, in
+        which case an omitted bypass becomes "no bypass list" and loopback
+        leaves the proxy. Passing the token explicitly keeps both modes on
+        the proxy. It is not a host exclusion.
+        """
         return {
             "server": f"http://127.0.0.1:{self.port}",
             "username": self.username,
             "password": self.password,
+            "bypass": "<-loopback>",
         }
 
     def start(self) -> None:
@@ -618,8 +656,13 @@ class CaptureProxy:
             lines.append(f"{name}: {value}")
         if not host_seen:
             hostname = parts.hostname  # type: ignore[attr-defined]
-            port = parts.port or 80  # type: ignore[attr-defined]
-            lines.append(f"Host: {_format_host(hostname, port, 'http')}")
+            # ``urlsplit.port`` is None for the scheme default and raises on a
+            # non-numeric port. This path only forwards ``http``.
+            try:
+                port = parts.port or 80  # type: ignore[attr-defined]
+            except ValueError as exc:
+                raise ProxyDenied("url") from exc
+            lines.append(f"Host: {_format_host(hostname, port, parts.scheme)}")  # type: ignore[attr-defined]
         lines.append("Connection: close")
         return "\r\n".join(lines).encode("iso-8859-1", errors="replace") + b"\r\n\r\n" + body
 

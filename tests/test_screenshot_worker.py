@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
 from scanner.pipeline.screenshots import REDACT_SCRIPT
-from scanner.screenshot_proxy import CaptureProxy, browser_request_allowed
+from scanner.screenshot_proxy import CaptureProxy, browser_request_allowed, classify_address
 from scanner.screenshot_worker import (
     PNG_MAGIC,
     WorkerError,
@@ -435,6 +435,9 @@ def test_healthz_unavailable_when_browser_cannot_launch():
         "http://[ff02::1]/",
         "http://[fd00:ec2::254]/",
         "http://100.100.100.200/",
+        "http://168.63.129.16/",
+        "http://[fec0::1]/",
+        "http://printer.local/",
         "http://localhost/",
         "http://metadata.google.internal/computeMetadata/v1/",
         "http://2130706433/",
@@ -485,6 +488,9 @@ def test_validate_capture_url_allows_rfc1918_public_and_nat64_public(url: str):
         ("http://1.1.1.1/cdn.js", False, True),
         ("http://8.8.8.8/a.png", False, True),
         ("https://cdn.example/a.css", False, True),
+        ("http://printer.local/a.png", False, False),
+        ("http://168.63.129.16/", False, False),
+        ("http://[fec0::1]/a.png", False, False),
         ("http://169.254.169.254/", True, False),
         ("http://127.0.0.1/", True, False),
         ("http://203.0.113.10/login", True, True),
@@ -495,6 +501,12 @@ def test_browser_request_policy_blocks_cross_host_internal(candidate, main, ok):
     assert (
         browser_request_allowed("http://203.0.113.10/", candidate, main_navigation=main) is ok
     )
+
+
+def test_classify_address_rejects_azure_imds_and_site_local():
+    assert classify_address(ipaddress.ip_address("168.63.129.16")) == "forbidden"
+    assert classify_address(ipaddress.ip_address("fec0::1")) == "forbidden"
+    assert classify_address(ipaddress.ip_address("100.100.100.200")) == "forbidden"
 
 
 def test_rfc1918_target_keeps_same_host_subresources_only():
@@ -611,7 +623,7 @@ def test_route_guard_blocks_internal_subresources_and_allows_same_and_public(mon
     assert page.closed is True
     assert page.seen_proxy is not None
     assert page.seen_proxy["server"].startswith("http://127.0.0.1:")
-    assert "bypass" not in page.seen_proxy
+    assert page.seen_proxy.get("bypass") == "<-loopback>"
     assert page.seen_proxy["username"]
     assert page.seen_proxy["password"]
     assert "--disable-quic" in launch_args[0]
@@ -626,6 +638,8 @@ def test_chromium_args_sandbox_flag_follows_config_only(monkeypatch):
     monkeypatch.delenv("SCREENSHOT_WORKER_NO_SANDBOX", raising=False)
     assert "--no-sandbox" not in chromium_args()
     assert "--disable-quic" in chromium_args()
+    assert "--proxy-bypass-list=<-loopback>" in chromium_args()
+    assert "--force-webrtc-ip-handling-policy=disable_non_proxied_udp" in chromium_args()
     monkeypatch.setenv("SCREENSHOT_WORKER_NO_SANDBOX", "1")
     assert chromium_args()[-1] == "--no-sandbox"
 
@@ -770,6 +784,7 @@ def test_proxy_pins_public_address_and_preserves_host():
         worker_token="worker-bearer-secret",
     ) as proxy:
         assert proxy.playwright_proxy()["server"].startswith("http://127.0.0.1:")
+        assert proxy.playwright_proxy()["bypass"] == "<-loopback>"
         request = (
             "GET http://public.example/path HTTP/1.1\r\n"
             "Host: public.example\r\n"

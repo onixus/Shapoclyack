@@ -644,9 +644,14 @@ def _checkout(work: Path, source: PulsePluginSource) -> tuple[Path, str]:
     ref_pin = _commit_pin(source.ref)
     if ref_pin and commit != ref_pin:
         raise PulseContentError(f"{source.name}: {source.ref} resolved to {commit}")
-    if source.commit and commit != source.commit:
+    # Validators lowercase ``commit``, but a constructed model can still carry
+    # uppercase hex. Compare the pin, not the raw field.
+    commit_pin = _commit_pin(source.commit)
+    if source.commit and not commit_pin:
+        raise PulseContentError(f"{source.name}: commit is not a full 40-character id")
+    if commit_pin and commit != commit_pin:
         raise PulseContentError(
-            f"{source.name}: {source.ref} on {redact_repo(source.repo)} is {commit}, not {source.commit}"
+            f"{source.name}: {source.ref} on {redact_repo(source.repo)} is {commit}, not {commit_pin}"
         )
     root = work if not source.path else work / source.path
     _contained_checkout(root, work, source.name)
