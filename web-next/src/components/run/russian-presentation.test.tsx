@@ -34,6 +34,7 @@ describe("Russian run presentation", () => {
     expect(screen.getByText("Хосты:")).toBeVisible();
     expect(screen.getByText("+3")).toBeVisible();
     expect(screen.getByText("-2")).toBeVisible();
+    expect(screen.getByText(/не значит подтверждённое исправление/)).toBeVisible();
   });
   it("preserves English locale and interpolated report limits", () => {
     expect(runText("en", "{count} findings", { count: 8 })).toBe("8 findings");

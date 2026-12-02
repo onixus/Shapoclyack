@@ -267,6 +267,25 @@ ordinary discovery result, so a device that ignores routed ICMP/TCP probes still
 continues into port scanning. Link-local names are marked `l2`; they are not
 misrepresented as forward DNS.
 
+The neighbour-table limit is a host setting, not a chart setting (#612). Linux
+exposes `gc_thresh*` only in the initial network namespace, and every namespace
+on the node shares the table. Pod `securityContext.sysctls` cannot set it, and
+this repository does not ship a privileged DaemonSet to do so: that would raise
+a kernel limit for every other workload on the node and add a standing
+privileged writer beside the executor. Set it in node bootstrap, on the scanner
+node, with `scripts/neigh-table-limits.sh --apply --hosts N --persist`. Size
+`N` for the sweep plus rows other workloads already hold; the pipeline records
+that pressure and a `--check` command in `l2_discovery.json` and never applies
+it. A sweep that does not fit still runs, marks `discovery_complete: false`,
+and keeps the hosts it found.
+
+Do not split a segment into chunks below `gc_thresh3` instead. The kernel keeps
+a resolved neighbour until `gc_stale_time`, so a later chunk still occupies
+slots from the earlier one and can evict the host the next chunk needed. IPv6
+NDP is out of scope until L2 discovery has an IPv6 sweep; the IPv4 check does
+not read `net.ipv6.neigh`. A segment larger than 1024 candidates has not been
+verified on hardware here.
+
 Every report also writes `hosts_without_open_ports.json` and the corresponding
 summary count. These are real discovered devices whose scanned port set was
 empty, not failed scans. Review them for hosts that only expose an avoided,

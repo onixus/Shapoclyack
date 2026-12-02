@@ -115,6 +115,15 @@ def stage_outcome(result: Any) -> tuple[str, str] | None:
     if not isinstance(coverage, dict):
         if reason:
             return "skipped", str(reason)
+        # True, or a missing key, is not a claim that the stage finished.
+        if result.get("discovery_complete") is False:
+            warnings = result.get("warnings")
+            codes = [
+                str(item.get("code"))
+                for item in warnings
+                if isinstance(item, dict) and item.get("code")
+            ] if isinstance(warnings, list) else []
+            return "incomplete", ",".join(codes) or "discovery_incomplete"
         return None
     web: tuple[str, str] | None = None
     if coverage.get("ran") is False:

@@ -192,7 +192,9 @@ function RunDetailInner() {
         vulnCount={report.vulns.length}
       />
 
-      {report.diffCounts ? <RunDiffPanel counts={report.diffCounts} /> : null}
+      {report.diffCounts ? (
+        <RunDiffPanel counts={report.diffCounts} coverageReason={report.diffCoverageReason} />
+      ) : null}
 
       <SeverityFilter
         counts={report.severityCounts}

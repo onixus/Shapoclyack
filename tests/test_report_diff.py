@@ -73,6 +73,69 @@ def test_compute_report_diff_detects_added_and_removed(tmp_path: Path):
     assert diff["counts"]["vulns_added"] == 1
     assert diff["counts"]["vulns_removed"] == 1
     assert diff["summary_delta"]["alive_hosts"]["delta"] == 0
+    assert diff["coverage"]["removed_means"] == "not_observed"
+    assert diff["coverage"]["stages_settled"] is False
+    assert "current_timings_missing" in diff["coverage"]["reason"]
+    assert diff["counts"]["stages_settled"] == 0
+
+
+def test_incomplete_stage_is_named_and_does_not_confirm_a_fix(tmp_path: Path):
+    prev = tmp_path / "prev"
+    cur = tmp_path / "cur"
+    _write_run(prev, alive=["10.0.0.1"], ports=["10.0.0.1:22"], vulns=[])
+    _write_run(cur, alive=[], ports=[], vulns=[])
+    (cur / "stage_timings.json").write_text(
+        json.dumps({"stages": [{"name": "discover", "status": "incomplete", "detail": "truncated"}]}),
+        encoding="utf-8",
+    )
+    (prev / "stage_timings.json").write_text(
+        json.dumps({"stages": [{"name": "discover", "status": "ok"}]}),
+        encoding="utf-8",
+    )
+
+    diff = compute_report_diff(cur, prev)
+    assert diff["hosts"]["removed"] == ["10.0.0.1"]
+    assert diff["coverage"]["removed_means"] == "not_observed"
+    assert diff["coverage"]["stages_settled"] is False
+    assert diff["coverage"]["reason"] == "current_unsettled:discover:incomplete"
+    assert "machine_verified" not in json.dumps(diff)
+
+
+def test_complete_timings_mark_the_diff_comparable(tmp_path: Path):
+    prev = tmp_path / "prev"
+    cur = tmp_path / "cur"
+    _write_run(prev, alive=["10.0.0.1"], ports=[], vulns=[])
+    _write_run(cur, alive=["10.0.0.1"], ports=[], vulns=[])
+    for run in (prev, cur):
+        (run / "stage_timings.json").write_text(
+            json.dumps({"stages": [{"name": "discover", "status": "ok"}]}),
+            encoding="utf-8",
+        )
+        summary = json.loads((run / "summary.json").read_text(encoding="utf-8"))
+        summary["coverage_complete"] = True
+        (run / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+
+    diff = compute_report_diff(cur, prev)
+    assert diff["coverage"]["stages_settled"] is True
+    assert diff["coverage"]["reason"] is None
+    assert diff["coverage"]["removed_means"] == "not_observed"
+
+
+def test_unreadable_or_skipped_timings_are_named(tmp_path: Path):
+    prev = tmp_path / "prev"
+    cur = tmp_path / "cur"
+    _write_run(prev, alive=["10.0.0.1"], ports=[], vulns=[])
+    _write_run(cur, alive=[], ports=[], vulns=[])
+    (prev / "stage_timings.json").write_text("{", encoding="utf-8")
+    (cur / "stage_timings.json").write_text(
+        json.dumps({"stages": [{"name": "discover", "status": "skipped"}]}),
+        encoding="utf-8",
+    )
+
+    diff = compute_report_diff(cur, prev)
+    assert diff["hosts"]["removed"] == ["10.0.0.1"]
+    assert diff["coverage"]["stages_settled"] is False
+    assert diff["coverage"]["reason"] == "current_unsettled:discover:skipped;previous_timings_unreadable"
 
 
 def test_write_report_diff_artifacts(tmp_path: Path):

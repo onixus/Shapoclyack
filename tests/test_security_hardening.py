@@ -109,6 +109,18 @@ def test_interactive_schema_is_not_served_in_prod_configuration(tmp_path, monkey
     for path in ("/docs", "/redoc", "/openapi.json"):
         assert client.get(path).status_code == 404, path
 
+    # The production console catch-all must not answer unmounted schema URLs
+    # with its index.html: disabled docs are absent, not a 200 HTML page.
+    web_dist = tmp_path / "web-dist"
+    web_dist.mkdir()
+    (web_dist / "index.html").write_text("<html>console</html>", encoding="utf-8")
+    monkeypatch.setenv("OCTO_WEB_DIST", str(web_dist))
+    with_console = configured_client(tmp_path, monkeypatch, api_docs_enabled=False)
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        response = with_console.get(path)
+        assert response.status_code == 404, path
+        assert response.headers["content-type"].startswith("application/json"), path
+
 
 @requires_postgres
 def test_interactive_schema_is_served_when_enabled(tmp_path, monkeypatch):

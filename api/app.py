@@ -714,7 +714,11 @@ def create_app() -> FastAPI:
             # an unknown child does not match their routes and used to fall
             # through to this shell.
             head = full_path.split("/", 1)[0]
-            if head in {"api", "scim", "openapi.json"}:
+            # The docs endpoints are APIs even while FastAPI leaves them
+            # unmounted. They must not turn into a 200 HTML shell when the
+            # console is present; that contradicts api_docs_enabled=False and
+            # makes monitoring report a disabled schema as available.
+            if head in {"api", "scim", "openapi.json", "docs", "redoc"}:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
             # Next `output: "export"` emits `runs.html` / `runs/view.html` (and optionally
             # directory `index.html`). Prefer explicit files before the SPA shell.

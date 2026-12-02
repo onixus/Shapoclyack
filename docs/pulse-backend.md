@@ -935,20 +935,38 @@ after resolution, and an evicted host is simply not there.
   a host, and the kernel exposes `gc_thresh1/2/3` only in the initial
   namespace: `docker run --sysctl net.ipv4.neigh.default.gc_thresh3=...` fails
   (no such file) and pod `securityContext.sysctls` cannot set them, allowlist
-  or not. Set them on the host, i.e. the scanner nodes for `overlays/prod`
-  (`hostNetwork: true`), for instance with a node bootstrap or a privileged
-  DaemonSet that writes the sysctl.d file. Neighbour entries of all containers
-  on the node count towards the same limit.
+  or not. The supported path is node bootstrap on the scanner nodes for
+  `overlays/prod` (`hostNetwork: true`):
+  `scripts/neigh-table-limits.sh --apply --hosts N --persist`. This chart does
+  not ship a privileged DaemonSet for it. The table is shared with every other
+  workload on the node, and a chart-owned writer would raise their limit too.
+  See [Operations](operations.md#internal-l2-and-ipv6-discovery). Neighbour
+  entries of all containers on the node count towards the same limit.
 
-Before the ARP sweep the pipeline itself reads `gc_thresh3` (through the
-`NEIGH_SYSCTL_DIR` hook) and compares it with the candidate count of the
-networks it will actually sweep. When the candidates do not fit, the sweep
-still runs, but `l2_discovery.json` carries a `neighbour_table` block
-(`checked`, `gc_thresh3`, `candidates`), `discovery_complete: false` — so a
-consumer never treats `alive_hosts` as complete — and a
-`warnings[].code: "neighbour_table_overflow"` entry; an unreadable limit is
-`checked: false` and changes nothing. Sizing policy and chunking remain
-follow-ups under [Shapoclyack#612](https://github.com/onixus/Shapoclyack/issues/612).
+Before the ARP sweep the pipeline reads `gc_thresh2` and `gc_thresh3` and
+counts IPv4 rows already in `/proc/net/arp`. The sweep still runs. If
+candidates plus those rows exceed either limit, `l2_discovery.json` sets
+`discovery_complete: false` and adds
+`warnings[].code: "neighbour_table_overflow"`. `neighbour_table` always
+records `checked`, `gc_thresh2`, `gc_thresh3`, `candidates` and `occupied`.
+An unreadable limit is `null` and is not an overflow. An unreadable table is
+`occupied: null` and counts as no held rows. `suggested_gc_thresh3` and
+`suggested_command` are set only on that overflow. The command is
+`scripts/neigh-table-limits.sh --check --hosts N` for that pressure: the
+script's own sizing, next power of two at or above twice N and at least
+4096. The pipeline never applies it. Above the script cap both fields stay
+`null`.
+
+`discovery_complete: true` means neither this check nor a Pulse discovery
+warning fired. A skipped stage is reported by `skipped_reason`. Hosts that
+were found are still used. The pipeline log says "neighbour table overflow"
+only when that warning code is present; any other incomplete result is logged
+by its warning codes. The stage timing record is `incomplete` and lists every
+code. Pulse `discovery.warnings`, when that build emits them, are copied as
+`pulse_discovery_warning` and also clear `discovery_complete`. A report
+without the key changes nothing. Rows added during the sweep are not in the
+count. Chunking remains a follow-up under
+[Shapoclyack#612](https://github.com/onixus/Shapoclyack/issues/612).
 
 ## Nmap
 

@@ -48,7 +48,7 @@ from scanner.pipeline.discover import import_cloudflare_dns_targets
 from scanner.pipeline.dns_hygiene import check_dns_hygiene
 from scanner.pipeline.domain_monitor import monitor_domains
 from scanner.pipeline.mail_posture import check_mail_posture
-from scanner.pipeline.l2_discovery import merge_l2_names, run_l2_discovery
+from scanner.pipeline.l2_discovery import l2_incomplete_reason, merge_l2_names, run_l2_discovery
 from scanner.pipeline.fingerprint import fingerprint_hosts_sync
 from scanner.pipeline.screenshots import capture_screenshots_sync
 from scanner.pipeline.nuclei_scan import nuclei_vulnerability_rows, run_nuclei_scan
@@ -777,6 +777,12 @@ def _run_pipeline_body(
             ),
         )
         checkpoint.mark_done("discover-l2")
+
+    # Hosts found below are still evidence. The flag only says the list must
+    # not be read as the whole segment (#612).
+    incomplete = l2_incomplete_reason(l2_result)
+    if incomplete:
+        logging.warning("%s", incomplete)
 
     alive_file = paths.output_dir / "alive_ips.txt"
     seed_alive = set(load_seed_alive(config.discovery.seed_alive_file))
