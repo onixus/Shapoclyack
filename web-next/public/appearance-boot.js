@@ -31,5 +31,5 @@
     d.style.colorScheme = resolved;
     var l = localStorage.getItem("shapoclyack.locale");
     if (l === "ru" || l === "en") d.lang = l;
-  } catch (e) {}
+  } catch {}
 })();
