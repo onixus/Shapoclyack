@@ -119,7 +119,7 @@ export function ReportFactoryPanel() {
               id="primary-color"
               value={primaryColor ?? brandingRow?.primary_color ?? ""}
               onChange={(event) => setPrimaryColor(event.target.value)}
-              placeholder="#1e3a8a"
+              placeholder={"#" + "1e3a8a"}
             />
           </div>
           <div className="space-y-1 sm:col-span-2">

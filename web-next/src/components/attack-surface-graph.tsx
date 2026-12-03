@@ -22,19 +22,19 @@ const SVG_W_TOPOLOGY = 820;
 const SVG_W_OWNER = 910;
 
 const VIZ_COUNT = 8;
-const ACCENT = "hsl(var(--apex-accent))";
-const SURFACE = "hsl(var(--apex-surface-1))";
-const NODE_BORDER = "hsl(var(--apex-border-strong))";
-const NODE_TEXT = "hsl(var(--apex-text-primary))";
-const ON_VIZ = "var(--apex-on-viz)";
-const ON_ACCENT = "hsl(var(--apex-on-accent))";
-const SEV_CRITICAL = "hsl(var(--sev-critical))";
+const ACCENT = "var(--apex-accent)";
+const SURFACE = "var(--apex-surface-1)";
+const NODE_BORDER = "var(--apex-border-control)";
+const NODE_TEXT = "var(--apex-text-primary)";
+const ON_VIZ = "var(--apex-on-accent)";
+const ON_ACCENT = "var(--apex-on-accent)";
+const SEV_CRITICAL = "var(--apex-sev-critical)";
 
 function clusterViz(index: number): string {
   return `var(--viz-${(index % VIZ_COUNT) + 1})`;
 }
 
-const NO_GEO = "hsl(var(--sev-info))";
+const NO_GEO = "var(--apex-sev-info)";
 
 export type AttackSurfaceCaps = {
   maxIps: number;

@@ -1,5 +1,9 @@
 import type { Config } from "tailwindcss";
 import tailwindAnimate from "tailwindcss-animate";
+import apexPreset from "@onixus/apex-tokens/tailwind-v3";
+
+// Generated CommonJS: its `darkMode` and `zIndex` are looser than Config.
+const apex = apexPreset as unknown as Partial<Config>;
 
 /**
  * Tremor paints both its light and `dark:` classes. Point them at the same
@@ -7,35 +11,36 @@ import tailwindAnimate from "tailwindcss-animate";
  */
 const tremorPalette = {
   brand: {
-    faint: "var(--apex-accent-subtle)",
-    muted: "hsl(var(--apex-accent) / 0.35)",
-    subtle: "hsl(var(--apex-accent) / 0.6)",
-    DEFAULT: "hsl(var(--apex-accent))",
-    emphasis: "hsl(var(--apex-accent))",
-    inverted: "hsl(var(--apex-on-accent))",
+    faint: "rgb(var(--apex-accent-subtle-rgb) / <alpha-value>)",
+    muted: "rgb(var(--apex-accent-rgb) / 0.35)",
+    subtle: "rgb(var(--apex-accent-rgb) / 0.6)",
+    DEFAULT: "rgb(var(--apex-accent-rgb) / <alpha-value>)",
+    emphasis: "rgb(var(--apex-accent-rgb) / <alpha-value>)",
+    inverted: "rgb(var(--apex-on-accent-rgb) / <alpha-value>)",
   },
   background: {
-    muted: "hsl(var(--apex-sunken))",
-    subtle: "hsl(var(--apex-surface-2))",
-    DEFAULT: "hsl(var(--apex-surface-1))",
-    emphasis: "hsl(var(--apex-text-secondary))",
+    muted: "rgb(var(--apex-bg-sunken-rgb) / <alpha-value>)",
+    subtle: "rgb(var(--apex-surface-2-rgb) / <alpha-value>)",
+    DEFAULT: "rgb(var(--apex-surface-1-rgb) / <alpha-value>)",
+    emphasis: "rgb(var(--apex-text-secondary-rgb) / <alpha-value>)",
   },
   border: {
-    DEFAULT: "hsl(var(--apex-border-subtle))",
+    DEFAULT: "rgb(var(--apex-border-subtle-rgb) / <alpha-value>)",
   },
   ring: {
-    DEFAULT: "hsl(var(--apex-border-subtle))",
+    DEFAULT: "rgb(var(--apex-border-subtle-rgb) / <alpha-value>)",
   },
   content: {
-    subtle: "hsl(var(--apex-text-muted))",
-    DEFAULT: "hsl(var(--apex-text-secondary))",
-    emphasis: "hsl(var(--apex-text-primary))",
-    strong: "hsl(var(--apex-text-primary))",
-    inverted: "hsl(var(--apex-canvas))",
+    subtle: "rgb(var(--apex-text-muted-rgb) / <alpha-value>)",
+    DEFAULT: "rgb(var(--apex-text-secondary-rgb) / <alpha-value>)",
+    emphasis: "rgb(var(--apex-text-primary-rgb) / <alpha-value>)",
+    strong: "rgb(var(--apex-text-primary-rgb) / <alpha-value>)",
+    inverted: "rgb(var(--apex-bg-canvas-rgb) / <alpha-value>)",
   },
 };
 
 const config: Config = {
+  presets: [apex],
   darkMode: ["class"],
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
@@ -51,42 +56,44 @@ const config: Config = {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
-        control: "hsl(var(--control))",
-        warning: "hsl(var(--warning))",
-        success: "hsl(var(--success))",
-        // APEX Design System names (values live in globals.css).
-        canvas: "hsl(var(--apex-canvas))",
-        sunken: "hsl(var(--apex-sunken))",
+        control: "rgb(var(--apex-border-control-rgb) / <alpha-value>)",
+        warning: "rgb(var(--apex-warning-rgb) / <alpha-value>)",
+        success: "rgb(var(--apex-success-rgb) / <alpha-value>)",
+        // Names the console grew before the shared preset. The preset owns the
+        // canonical APEX names (bg-canvas, text-primary, sev-critical, …); these
+        // point at the same variables so both spellings resolve.
+        canvas: "rgb(var(--apex-bg-canvas-rgb) / <alpha-value>)",
+        sunken: "rgb(var(--apex-bg-sunken-rgb) / <alpha-value>)",
         surface: {
-          1: "hsl(var(--apex-surface-1))",
-          2: "hsl(var(--apex-surface-2))",
-          3: "hsl(var(--apex-surface-3))",
+          1: "rgb(var(--apex-surface-1-rgb) / <alpha-value>)",
+          2: "rgb(var(--apex-surface-2-rgb) / <alpha-value>)",
+          3: "rgb(var(--apex-surface-3-rgb) / <alpha-value>)",
         },
-        "border-subtle": "hsl(var(--apex-border-subtle))",
-        "border-strong": "hsl(var(--apex-border-strong))",
+        "border-subtle": "rgb(var(--apex-border-subtle-rgb) / <alpha-value>)",
+        "border-strong": "rgb(var(--apex-border-strong-rgb) / <alpha-value>)",
         text: {
-          primary: "hsl(var(--apex-text-primary))",
-          secondary: "hsl(var(--apex-text-secondary))",
-          muted: "hsl(var(--apex-text-muted))",
-          disabled: "hsl(var(--apex-text-disabled))",
+          primary: "rgb(var(--apex-text-primary-rgb) / <alpha-value>)",
+          secondary: "rgb(var(--apex-text-secondary-rgb) / <alpha-value>)",
+          muted: "rgb(var(--apex-text-muted-rgb) / <alpha-value>)",
+          disabled: "rgb(var(--apex-text-disabled-rgb) / <alpha-value>)",
         },
         danger: {
-          DEFAULT: "hsl(var(--apex-danger))",
-          subtle: "var(--apex-danger-subtle)",
+          DEFAULT: "rgb(var(--apex-danger-rgb) / <alpha-value>)",
+          subtle: "rgb(var(--apex-danger-subtle-rgb) / <alpha-value>)",
         },
         info: {
-          DEFAULT: "hsl(var(--apex-info))",
-          subtle: "var(--apex-info-subtle)",
+          DEFAULT: "rgb(var(--apex-info-rgb) / <alpha-value>)",
+          subtle: "rgb(var(--apex-info-subtle-rgb) / <alpha-value>)",
         },
-        "success-subtle": "var(--apex-success-subtle)",
-        "warning-subtle": "var(--apex-warning-subtle)",
-        "accent-subtle": "var(--apex-accent-subtle)",
+        "success-subtle": "rgb(var(--apex-success-subtle-rgb) / <alpha-value>)",
+        "warning-subtle": "rgb(var(--apex-warning-subtle-rgb) / <alpha-value>)",
+        "accent-subtle": "rgb(var(--apex-accent-subtle-rgb) / <alpha-value>)",
         sev: {
-          critical: "hsl(var(--sev-critical))",
-          high: "hsl(var(--sev-high))",
-          medium: "hsl(var(--sev-medium))",
-          low: "hsl(var(--sev-low))",
-          info: "hsl(var(--sev-info))",
+          critical: "rgb(var(--apex-sev-critical-rgb) / <alpha-value>)",
+          high: "rgb(var(--apex-sev-high-rgb) / <alpha-value>)",
+          medium: "rgb(var(--apex-sev-medium-rgb) / <alpha-value>)",
+          low: "rgb(var(--apex-sev-low-rgb) / <alpha-value>)",
+          info: "rgb(var(--apex-sev-info-rgb) / <alpha-value>)",
         },
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
@@ -119,19 +126,21 @@ const config: Config = {
           foreground: "hsl(var(--card-foreground))",
         },
         // Flat names: Tremor appends a shade only for Tailwind base colours.
-        viz1: "var(--viz-1)",
-        viz2: "var(--viz-2)",
-        viz3: "var(--viz-3)",
-        viz4: "var(--viz-4)",
-        viz5: "var(--viz-5)",
-        viz6: "var(--viz-6)",
-        viz7: "var(--viz-7)",
-        viz8: "var(--viz-8)",
-        sevinfo: "hsl(var(--sev-info))",
-        sevlow: "hsl(var(--sev-low))",
-        sevmedium: "hsl(var(--sev-medium))",
-        sevhigh: "hsl(var(--sev-high))",
-        sevcritical: "hsl(var(--sev-critical))",
+        viz1: "rgb(var(--apex-viz-1-rgb) / <alpha-value>)",
+        viz2: "rgb(var(--apex-viz-2-rgb) / <alpha-value>)",
+        viz3: "rgb(var(--apex-viz-3-rgb) / <alpha-value>)",
+        viz4: "rgb(var(--apex-viz-4-rgb) / <alpha-value>)",
+        viz5: "rgb(var(--apex-viz-5-rgb) / <alpha-value>)",
+        viz6: "rgb(var(--apex-viz-6-rgb) / <alpha-value>)",
+        viz7: "rgb(var(--apex-viz-7-rgb) / <alpha-value>)",
+        viz8: "rgb(var(--apex-viz-8-rgb) / <alpha-value>)",
+        sevinfo: "rgb(var(--apex-sev-info-rgb) / <alpha-value>)",
+        sevlow: "rgb(var(--apex-sev-low-rgb) / <alpha-value>)",
+        sevmedium: "rgb(var(--apex-sev-medium-rgb) / <alpha-value>)",
+        sevhigh: "rgb(var(--apex-sev-high-rgb) / <alpha-value>)",
+        sevcritical: "rgb(var(--apex-sev-critical-rgb) / <alpha-value>)",
+        // Modal and drawer scrim. One token instead of bg-black/<alpha>.
+        overlay: "rgb(var(--apex-bg-canvas-rgb) / 0.8)",
         tremor: tremorPalette,
         "dark-tremor": tremorPalette,
       },

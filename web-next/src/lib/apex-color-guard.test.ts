@@ -49,7 +49,7 @@ function violations(file: string): string[] {
       [RAW_PALETTE, "raw palette utility"],
       [TINY_TYPE, "text size below the APEX scale"],
       [HEX, "hex colour"],
-      [NUMERIC_COLOR, "numeric rgb()/hsl()"],
+      [NUMERIC_COLOR, "numeric colour function"],
     ];
     for (const [pattern, reason] of checks) {
       const match = visible.match(pattern);

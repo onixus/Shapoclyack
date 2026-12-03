@@ -530,7 +530,7 @@ export function DeployAgentDialog() {
                 </p>
               </div>
 
-              <div className="rounded-lg border border-border overflow-hidden bg-muted dark:bg-black shadow-inner">
+              <div className="rounded-lg border border-border overflow-hidden bg-sunken shadow-inner">
                 <div className="flex items-center justify-between px-3.5 py-2 border-b border-border bg-card text-xs text-foreground">
                   <span className="font-mono text-xs font-semibold text-foreground">{t("ui.bashCommand")}</span>
                   <Button
@@ -564,7 +564,7 @@ export function DeployAgentDialog() {
               </div>
 
               <div className="space-y-4">
-                <div className="rounded-lg border border-border overflow-hidden bg-muted dark:bg-black shadow-inner">
+                <div className="rounded-lg border border-border overflow-hidden bg-sunken shadow-inner">
                   <div className="flex items-center justify-between px-3.5 py-2 border-b border-border bg-card text-xs text-foreground">
                     <span className="font-mono text-xs font-semibold text-foreground">{t("ui.dockerCliCommand")}</span>
                     <Button
@@ -582,7 +582,7 @@ export function DeployAgentDialog() {
                   </pre>
                 </div>
 
-                <div className="rounded-lg border border-border overflow-hidden bg-muted dark:bg-black shadow-inner">
+                <div className="rounded-lg border border-border overflow-hidden bg-sunken shadow-inner">
                   <div className="flex items-center justify-between px-3.5 py-2 border-b border-border bg-card text-xs text-foreground">
                     <span className="font-mono text-xs font-semibold text-foreground">docker-compose.yml</span>
                     <Button
@@ -612,7 +612,7 @@ export function DeployAgentDialog() {
                 </p>
               </div>
 
-              <div className="rounded-lg border border-border overflow-hidden bg-muted dark:bg-black shadow-inner">
+              <div className="rounded-lg border border-border overflow-hidden bg-sunken shadow-inner">
                 <div className="flex items-center justify-between px-3.5 py-2 border-b border-border bg-card text-xs text-foreground">
                   <span className="font-mono text-xs font-semibold text-foreground">kubernetes.yaml</span>
                   <Button
@@ -631,7 +631,7 @@ export function DeployAgentDialog() {
               </div>
 
               {/* The manifest holds no key; this is what puts it in the Secret. */}
-              <div className="rounded-lg border border-border overflow-hidden bg-muted dark:bg-black shadow-inner">
+              <div className="rounded-lg border border-border overflow-hidden bg-sunken shadow-inner">
                 <div className="flex items-center justify-between px-3.5 py-2 border-b border-border bg-card text-xs text-foreground">
                   <span className="font-mono text-xs font-semibold text-foreground">{t("ui.kubernetesSecretCommand")}</span>
                   <Button

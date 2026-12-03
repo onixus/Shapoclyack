@@ -50,11 +50,13 @@ const INFO = { className: "bg-info-subtle text-info border border-info/30 font-s
 const MUTED = { className: "bg-muted text-muted-foreground border border-border font-medium", tone: "muted" } as const;
 
 // The one CVSS scale (sev-critical … sev-info), shared with Pulse and APEX.
-const SEV_CRITICAL = { className: "bg-sev-critical/10 text-sev-critical border border-sev-critical/40 font-bold", tone: "severity" } as const;
-const SEV_HIGH = { className: "bg-sev-high/10 text-sev-high border border-sev-high/40 font-semibold", tone: "severity" } as const;
-const SEV_MEDIUM = { className: "bg-sev-medium/10 text-sev-medium border border-sev-medium/40 font-semibold", tone: "severity" } as const;
-const SEV_LOW = { className: "bg-sev-low/10 text-sev-low border border-sev-low/40 font-semibold", tone: "severity" } as const;
-const SEV_INFO = { className: "bg-sev-info/10 text-sev-info border border-sev-info/40 font-medium", tone: "severity" } as const;
+// Plates are the opaque `*-subtle` tokens: a `/10` tint of sev-high over a
+// light card composites to 4.48:1, under the 4.5:1 text floor (#603).
+const SEV_CRITICAL = { className: "bg-sev-critical-subtle text-sev-critical border border-sev-critical/40 font-bold", tone: "severity" } as const;
+const SEV_HIGH = { className: "bg-sev-high-subtle text-sev-high border border-sev-high/40 font-semibold", tone: "severity" } as const;
+const SEV_MEDIUM = { className: "bg-sev-medium-subtle text-sev-medium border border-sev-medium/40 font-semibold", tone: "severity" } as const;
+const SEV_LOW = { className: "bg-sev-low-subtle text-sev-low border border-sev-low/40 font-semibold", tone: "severity" } as const;
+const SEV_INFO = { className: "bg-sev-info-subtle text-sev-info border border-sev-info/40 font-medium", tone: "severity" } as const;
 
 export const JOB_STATUS: Record<JobInfo["status"], StatusStyle> = {
   succeeded: { label: "succeeded", ...SUCCESS },

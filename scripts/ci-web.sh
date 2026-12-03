@@ -27,6 +27,7 @@ npm ci
 # avoids unpacking node_modules onto a VirtioFS workspace).
 "${ROOT_DIR}/scripts/ci-npm-audit.sh" "${WEB_DIR}"
 npm run lint
+npm run check:colors
 npm run typecheck
 npm test
 npm run build
