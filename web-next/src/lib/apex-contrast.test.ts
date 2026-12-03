@@ -11,15 +11,28 @@ import { describe, expect, it } from "vitest";
 
 const TOKENS = path.resolve(__dirname, "../../vendor/apex-tokens/tokens.css");
 
+/**
+ * The first `{...}` after `selector`. A bare `[^}]*` would stop at the `}` of
+ * the `@media print` rule that precedes the light theme in tokens.css, so the
+ * light assertions would silently run against the dark palette.
+ */
 function themeBlock(css: string, selector: string): Record<string, string> {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
-  if (!match) throw new Error(`no token block for ${selector}`);
+  const start = css.search(new RegExp(`${escaped}\\s*\\{`));
+  if (start < 0) throw new Error(`no token block for ${selector}`);
+  const open = css.indexOf("{", start);
+  let depth = 0;
+  let end = open;
+  for (; end < css.length; end++) {
+    if (css[end] === "{") depth++;
+    else if (css[end] === "}" && --depth === 0) break;
+  }
   const vars: Record<string, string> = {};
-  for (const line of match[1].split("\n")) {
+  for (const line of css.slice(open + 1, end).split("\n")) {
     const found = line.match(/--apex-([\w-]+):\s*(#[0-9a-fA-F]{6})/);
     if (found) vars[found[1]] = found[2];
   }
+  if (!vars.accent) throw new Error(`no colours parsed for ${selector}`);
   return vars;
 }
 

@@ -11,7 +11,10 @@ import { checkPaths } from "@onixus/apex-tokens/check-colors";
 
 const roots = process.argv.slice(2);
 const found = checkPaths(roots.length ? roots : ["src"]);
-const kept = found.filter((hit) => !/^#[0-9]{2,4}$/.test(hit.value));
+// `#318` is an issue reference; `#318f` and `#f318` are colours. Require the
+// match to be the whole trimmed value, so a hex glued to other text still fails.
+const issueReference = /^#[0-9]{2,4}$/;
+const kept = found.filter((hit) => !issueReference.test(hit.value.trim()));
 
 for (const hit of kept) {
   console.error(`${hit.path}:${hit.line}: ${hit.rule}: ${hit.value}`);

@@ -8,8 +8,16 @@
   /* The package owns the palette (--apex-*), both themes and the print
      override. Everything below is an alias: shadcn utilities (bg-card,
      text-muted-foreground, ...) and names this console used before the
-     shared package. New code should prefer the package names. */
-  :root, [data-theme="dark"] {
+     shared package. New code should prefer the package names.
+     Specificity has to match tokens.css, which paints the light palette on
+     `[data-theme="light"]` and, for print, on
+     `:root, [data-theme="dark"], [data-theme="light"]`. An alias declared
+     only on `:root` loses to both, so a light screen and every printed page
+     would keep the dark shadcn channels. Listing the same selectors here,
+     after the import, keeps the alias on whichever value won. */
+  :root,
+  [data-theme="dark"],
+  [data-theme="light"] {
     /* Old channel names, kept so charts that read a channel still resolve.
        The package's own variables are hex and `*-rgb`; they are not touched. */
     --apex-canvas: var(--apex-bg-canvas-rgb);
@@ -71,9 +79,6 @@
     --scrollbar-thumb-hover: var(--apex-map-stroke);
     --scrollbar-track: var(--apex-bg-sunken);
   }
-
-  /* Print follows the package: tokens.css forces the light palette, and the
-     aliases above read those variables, so a dark screen still prints light. */
 
   * {
     @apply border-border;
