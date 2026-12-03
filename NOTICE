@@ -81,6 +81,20 @@ redistribution provided its copyright and permission notice are kept with the
 copies; the notice of the GenDec release applies to these three files. Other
 plugins are Apache-2.0; see the Nuclei notice below for template-derived checks.
 
+Pulse binary
+------------
+
+The published scanner and all-in-one images contain the Pulse binary from
+onixus/GenDec (https://github.com/onixus/GenDec), the version named by
+PULSE_VERSION. Cargo.toml declares it MIT, Copyright (c) GenA. GenDec has no
+root LICENSE or NOTICE file. The permission notice that has to travel with the
+binary, and the third-party notices the release tarball ships beside it
+(third-party-licenses/), are written to pulse-notice.txt by
+scripts/fetch-pulse-release-evidence.sh and archived with every Shapoclyack
+publish (docs/release-contract.md). The installer copies only the binary; that
+file is the notice the image redistribution would otherwise drop. The repository
+stays private; the binary and the source are supplied to a customer on request.
+
 Pulse service probes
 --------------------
 

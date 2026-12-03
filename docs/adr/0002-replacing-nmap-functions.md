@@ -5,7 +5,7 @@
 | **Status** | **Accepted** — onixus, 2026-10-10 |
 | **Issue** | [#549](https://github.com/onixus/Shapoclyack/issues/549) (epic) |
 | **Date** | 2026-10-10, against `claude/drop-bundled-nmap` at `6cf272a` ([#539](https://github.com/onixus/Shapoclyack/pull/539)) |
-| **Related** | [ADR 0001](0001-pulse-distribution-model.md) (how Pulse is distributed — still Proposed), [#97](https://github.com/onixus/Shapoclyack/issues/97) (NPSL), [#447](https://github.com/onixus/Shapoclyack/issues/447) (Naabu / Pulse / Nuclei chain), [#450](https://github.com/onixus/Shapoclyack/issues/450) (Nuclei planning by Pulse services), [Migrating off Nmap](../nmap-migration.md) |
+| **Related** | [ADR 0001](0001-pulse-distribution-model.md) (how Pulse is distributed — accepted 2026-12-03: private GenDec, binary and source on request), [#97](https://github.com/onixus/Shapoclyack/issues/97) (NPSL), [#447](https://github.com/onixus/Shapoclyack/issues/447) (Naabu / Pulse / Nuclei chain), [#450](https://github.com/onixus/Shapoclyack/issues/450) (Nuclei planning by Pulse services), [Migrating off Nmap](../nmap-migration.md) |
 
 ## Context
 

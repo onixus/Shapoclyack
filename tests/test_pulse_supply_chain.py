@@ -578,3 +578,19 @@ def test_publish_pipeline_runs_the_latest_guard_before_building():
     assert "unstable(" in block and "error(" in block
     assert block.index("params.DRY_RUN") < block.index("error(")
     assert "|| true" not in block and "catchError(" not in block
+
+
+def test_publish_pipeline_archives_pulse_evidence_before_building():
+    """A publish must hand the customer checksums, notes and an SBOM (#340)."""
+    text = (REPO_ROOT / "Jenkinsfile.publish").read_text()
+    evidence = text.index("stage('Pulse evidence')")
+    build = text.index("stage('Build & push')")
+    assert evidence < build
+    block = text[evidence:build]
+    assert ".release-tooling/scripts/fetch-pulse-release-evidence.sh '${PULSE_VERSION}'" in block
+    assert "GENDEC_READ_TOKEN" in block
+    assert "archiveArtifacts artifacts: 'dist/pulse-evidence/*'" in block
+    script = (REPO_ROOT / "scripts" / "fetch-pulse-release-evidence.sh").read_text()
+    assert "pulse-notice.txt" in script
+    assert "third-party-licenses" in script
+    assert "params.DRY_RUN" not in block

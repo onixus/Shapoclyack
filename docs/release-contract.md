@@ -116,6 +116,23 @@ tag, never any other way:
    and new Pulse version and the expected effect on findings.
 5. **Shipped in the next release tag.** An existing tag is never rebuilt with a
    new Pulse — a rule kept by the release manager, see above.
+6. **Evidence archived with the publish.** `Jenkinsfile.publish` runs
+   `scripts/fetch-pulse-release-evidence.sh` before the image build and
+   archives `dist/pulse-evidence/`: GenDec's `checksums.txt` and
+   `checksums.txt.cosign.bundle`, `pulse-release-notes.json`,
+   `pulse-<version>.spdx.json` generated from `packaging/generate_sbom.sh` at
+   that tag, and `pulse-notice.txt`. The notice carries Cargo.toml's MIT
+   declaration for the Pulse binary (GenDec has no root LICENSE or NOTICE) and
+   the `third-party-licenses/` tree from the pinned tarball — the installer
+   copies only the binary, so those notices would otherwise not travel with the
+   image. GenDec's release workflow does not upload an SBOM; the script
+   refuses to invent one if the generator is absent. The checksum file must
+   agree with `scripts/pulse-pinned.sha256` for every platform pinned at that
+   version, and the notice is taken only from a tarball whose digest matches
+   that pin. The binary and the source are not in this archive: the owner of
+   GenDec supplies those to a customer on request. The repository stays private.
+   The release notes under `docs/releases/` name this file and the Pulse version
+   it belongs to.
 
 **A release ships the latest Pulse.** The owner's rule is enforced, not
 remembered: `Jenkinsfile.publish` has a *Pulse is latest* stage before

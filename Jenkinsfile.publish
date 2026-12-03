@@ -259,6 +259,26 @@ pipeline {
       }
     }
 
+    // Поставка Pulse заказчику (#340). Репозиторий GenDec остаётся приватным;
+    // бинарник и исходники владелец отдаёт по запросу. Каждый прогон публикации,
+    // включая DRY_RUN, архивирует то, что можно отдать без доступа в GenDec:
+    // checksums.txt и его cosign bundle с релиза, release notes и SPDX SBOM,
+    // собранный из packaging/generate_sbom.sh на том же теге. Скрипт — из
+    // ревизии пайплайна, как и проверка «последний Pulse»: старый тег не
+    // должен публиковать образы без этой поставки.
+    stage('Pulse evidence') {
+      steps {
+        withCredentials([string(credentialsId: 'GENDEC_READ_TOKEN', variable: 'GH_TOKEN')]) {
+          sh """
+            set -eu
+            rm -rf dist/pulse-evidence
+            .release-tooling/scripts/fetch-pulse-release-evidence.sh '${PULSE_VERSION}' dist/pulse-evidence
+          """
+        }
+        archiveArtifacts artifacts: 'dist/pulse-evidence/*', fingerprint: true
+      }
+    }
+
     stage('Build & push') {
       steps {
         script {

@@ -55,8 +55,13 @@ not remove, what that costs:
   same release. Bumping `PULSE_VERSION` without bumping the pin fails
   `tests/test_pulse_supply_chain.py`, and `PULSE_SKIP_CHECKSUM=1` cannot turn
   the check off for a pinned version.
-- Each GenDec release ships an SPDX SBOM (`pulse-<version>.spdx.json`) covering
-  Pulse's own dependency tree.
+- The GenDec release itself ships `checksums.txt` and its keyless cosign
+  bundle, not an SPDX file. `scripts/fetch-pulse-release-evidence.sh` records
+  those two, the release notes, and an SPDX 2.3 SBOM built from
+  `packaging/generate_sbom.sh` at the same tag (`cargo metadata --locked`).
+  `Jenkinsfile.publish` archives that set as `dist/pulse-evidence/` on every
+  publish, including a dry run. It is the copy a customer receives; it is not
+  a public GenDec release.
 - GenDec signs each release's `checksums.txt` with cosign in keyless mode.
   `scripts/pulse-pin.sh` verifies that signature against GenDec's release
   workflow on that tag before printing a digest to pin, so provenance is
@@ -72,12 +77,17 @@ token; that image has no service-probe backend of its own: the scanner fails the
 with an explicit error rather than scanning without services, so run it
 ports-only (`--skip-nse`) or give it a Pulse binary of your own.
 
-Whether to publish GenDec's binary releases publicly (with the SBOM already
-being built) or to build the sources here is the proposed
-[ADR 0001](adr/0001-pulse-distribution-model.md) (#340), awaiting the owner's
-decision; until it is taken, a customer's supply-chain review of the default
-image ends at a repository they cannot read. What a customer can already check,
-and how, is in the [release contract](release-contract.md#what-a-customer-can-verify-and-how).
+The owner of GenDec decided the distribution model (#340, 2026-12-03): the
+repository stays private. The Pulse binary and the source are given to a
+customer on request, not published. What travels with a Shapoclyack publish
+without that request is the evidence set above — checksums, signature bundle,
+release notes, the SPDX SBOM and `pulse-notice.txt` — archived by
+`Jenkinsfile.publish`. The notice is the MIT declaration from Cargo.toml plus
+the tarball's `third-party-licenses/` tree; [NOTICE](../NOTICE) points at it.
+A customer's check of the bytes inside the image still needs the tarball, which
+is the on-request part. What a customer can already check from the public
+image, and how, is in the
+[release contract](release-contract.md#what-a-customer-can-verify-and-how).
 
 ## Base runtime
 
