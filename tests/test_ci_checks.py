@@ -790,8 +790,8 @@ def test_external_actions_are_pinned_to_commits():
 
 
 def test_action_pin_rule_rejects_tags_and_allows_local_actions():
-    checkout = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+    checkout = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
     assert _action_pin_problems("      - uses: actions/checkout@v4\n")
     assert _action_pin_problems("        uses: ./.github/actions/synthetic-load-test\n") == []
-    assert _action_pin_problems(f"      - uses: {checkout} # v4.4.0\n") == []
+    assert _action_pin_problems(f"      - uses: {checkout} # v7.0.1\n") == []
     assert _action_pin_problems(f"      - uses: {checkout}\n")
