@@ -1,9 +1,11 @@
-# The scanner sits on the same bridge as the services so -O and banner grabs see
-# real TCP/IP stacks, not Docker Desktop's published-port proxy. Nmap comes from
-# the distribution; the Pulse binary is bind-mounted by record.sh (it is not
-# committed), after scripts/install-pulse.sh has checked it against the pin.
+# The scanner sits on the same bridge as the services so banner grabs see real
+# TCP/IP stacks, not Docker Desktop's published-port proxy. Nmap is not installed:
+# the product no longer runs it (#548). The historical Nmap XML in the corpus is
+# a frozen reference, not something this stand records again. The Pulse binary is
+# bind-mounted by record.sh (it is not committed), after scripts/install-pulse.sh
+# has checked it against the pin.
 ARG BASE
 FROM ${BASE}
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive \
-    apt-get install -y --no-install-recommends nmap ca-certificates && \
+    apt-get install -y --no-install-recommends ca-certificates && \
     rm -rf /var/lib/apt/lists/*

@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
-# Runs INSIDE the scanner container (see ../record.sh). Both tools get the same
-# targets and ports; Pulse gets the flags the Shapoclyack adapter would pass
+# Runs INSIDE the scanner container (see ../record.sh). Pulse gets the flags the
+# Shapoclyack adapter would pass
 # (pulse_probe.build_pulse_command: banners, --os --os-mode sinfp, --cve) with an
 # empty HOME, so nothing under ~/.pulse leaks in, and the same pinned --services-db /
 # --probe-db files (#543, #546), bind-mounted from scanner/pipeline/pulse_data.
 #
-# RECORD_PARTS (default "nmap,pulse") picks what to record: "pulse" leaves the
-# Nmap fixtures alone, which is how the plugin run was added after Nmap was
-# pinned as the reference.
+# RECORD_PARTS selects the recorder. "pulse" is the only part this stand can
+# run: Nmap is not installed (#548). The committed nmap/*.xml stay as the
+# frozen reference from when the corpus was first recorded.
 set -euo pipefail
-PARTS=",${RECORD_PARTS:-nmap,pulse},"
+PARTS=",${RECORD_PARTS:-pulse},"
 want() { [[ "$PARTS" == *",$1,"* ]]; }
+if want nmap; then
+  echo "Nmap is not part of the product and is not installed on this stand (#548)." >&2
+  echo "The committed corpus XML is a frozen reference; do not re-record it here." >&2
+  exit 2
+fi
 
 CORPUS=/corpus
 TARGETS=$CORPUS/stand/targets.txt
@@ -25,16 +30,6 @@ PULSE_INPUTS=(--services-db /pulse_data/services.tsv --probe-db /pulse_data/prob
 
 export HOME
 HOME="$(mktemp -d)"   # empty, as the adapter's private HOME will be (#543)
-
-if want nmap; then
-  echo "==> nmap tcp"
-  nmap -n -Pn -T4 -sV -O --osscan-guess \
-    --script default,safe,vuln,ssl-enum-ciphers \
-    -p "$TCP_PORTS" -iL "$TARGETS" -oX "$CORPUS/nmap/tcp.xml" >/dev/null
-
-  echo "==> nmap udp"
-  nmap -n -Pn -sU -sV -p "$UDP_PORTS" "$UDP_TARGET" -oX "$CORPUS/nmap/udp.xml" >/dev/null
-fi
 
 if want pulse; then
   echo "==> pulse tcp (adapter flags)"
