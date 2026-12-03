@@ -23,11 +23,18 @@
     --apex-canvas: var(--apex-bg-canvas-rgb);
     --apex-sunken: var(--apex-bg-sunken-rgb);
     --apex-border-strong: var(--apex-border-control-rgb);
+    --apex-border-strong-rgb: var(--apex-border-control-rgb);
     --apex-text-disabled: var(--apex-text-muted-rgb);
+    --apex-text-disabled-rgb: var(--apex-text-muted-rgb);
     --apex-accent-hover: var(--apex-focus-ring-rgb);
     --apex-danger-solid: var(--apex-danger-rgb);
+    /* The package has no info colour; it is the same blue as sev-low. The
+       utilities read the `-rgb` form, so aliasing only `--apex-info` leaves
+       `text-info` and `bg-info-subtle` with no colour. */
     --apex-info: var(--apex-sev-low-rgb);
+    --apex-info-rgb: var(--apex-sev-low-rgb);
     --apex-info-subtle: var(--apex-sev-low-subtle);
+    --apex-info-subtle-rgb: var(--apex-sev-low-subtle-rgb);
     --sev-critical: var(--apex-sev-critical-rgb);
     --sev-high: var(--apex-sev-high-rgb);
     --sev-medium: var(--apex-sev-medium-rgb);
