@@ -34,12 +34,12 @@ import { cn } from "@/lib/utils";
 /** Marker fill per state. The APEX sev-* tokens, as solid colours —
  * a translucent badge class does not read as a dot against the land. */
 const STATE_FILL: Record<HostState, string> = {
-  critical: "hsl(var(--sev-critical))",
-  high: "hsl(var(--sev-high))",
-  medium: "hsl(var(--sev-medium))",
-  low: "hsl(var(--sev-low))",
-  unknown: "hsl(var(--sev-info))",
-  clean: "hsl(var(--success))",
+  critical: "var(--apex-sev-critical)",
+  high: "var(--apex-sev-high)",
+  medium: "var(--apex-sev-medium)",
+  low: "var(--apex-sev-low)",
+  unknown: "var(--apex-sev-info)",
+  clean: "var(--apex-success)",
 };
 
 const STATE_LABEL: Record<HostState, string> = {

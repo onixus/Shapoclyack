@@ -104,8 +104,9 @@ instead of reintroducing the old patterns.
 
 ## Where the values live
 
-- Token values for both themes: `web-next/src/app/globals.css`
-  (`--apex-*`, `--sev-*`, `--viz-*`).
+- Token values for both themes come from `@onixus/apex-tokens`
+  (`web-next/vendor/apex-tokens`, pinned in `UPSTREAM` until the package is
+  published). `globals.css` only aliases them onto the shadcn names.
 - Theme preference: `apex.theme` in `localStorage` (`dark`, `light`, or
   `system`), default `dark`. A legacy `shapoclyack.theme` of `light` or
   `dark` is copied across once. The painted theme is `data-theme` on
@@ -113,5 +114,9 @@ instead of reintroducing the old patterns.
   paint. Locale stays `shapoclyack.locale`.
 - Tailwind names: `web-next/tailwind.config.ts`.
 - Status maps and tones: `web-next/src/lib/config/statuses.ts`.
-- Source of truth for the tokens: the APEX design system (`tokens.json`);
-  change a value there first, then here.
+- Source of truth for the tokens: `tokens.json` in
+  `onixus/unified-platform` `design-system/` (unified-platform#117). Change a
+  value there, regenerate, then refresh `web-next/vendor/apex-tokens`.
+- Contrast is checked, not eyeballed: `src/lib/apex-contrast.test.ts` requires
+  4.5:1 for text pairs and 3:1 for control borders and icons, in both themes.
+  `npm run check:colors` runs the package's colour gate in CI.

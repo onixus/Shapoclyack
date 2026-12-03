@@ -277,7 +277,7 @@ export function Sidebar() {
         <button
           type="button"
           aria-label={t("sidebar.closeOverlay")}
-          className="fixed inset-0 z-30 bg-black/60 lg:hidden"
+          className="fixed inset-0 z-30 bg-overlay lg:hidden"
           onClick={dismiss}
         />
       ) : null}

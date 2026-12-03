@@ -1,185 +1,90 @@
+@import "@onixus/apex-tokens/tokens.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  /* APEX Design System tokens. The shadcn names below are aliases kept so
-     existing utilities (bg-card, text-muted-foreground, ...) resolve to APEX
-     values; new code should prefer the APEX names (bg-surface-1, ...). */
-  :root {
-    --apex-canvas: 220 43% 97%;
-    --apex-sunken: 213 36% 95%;
-    --apex-surface-1: 0 0% 100%;
-    --apex-surface-2: 210 40% 96%;
-    --apex-surface-3: 214 32% 91%;
-    --apex-border-subtle: 214 32% 91%;
-    --apex-border-strong: 213 27% 84%;
-    --apex-text-primary: 222 47% 11%;
-    --apex-text-secondary: 215 19% 35%;
-    --apex-text-muted: 214 17% 43%;
-    --apex-text-disabled: 215 20% 65%;
-    --apex-accent: 201 96% 32%;
-    --apex-accent-hover: 201 90% 27%;
-    --apex-accent-subtle: #e0f2fe;
-    --apex-on-accent: 0 0% 100%;
-    --apex-focus-ring: 200 98% 39%;
-    --apex-danger: 345 83% 41%;
-    --apex-danger-solid: 345 83% 41%;
-    --apex-info: 224 76% 48%;
-    --apex-success-subtle: #ecfdf5;
-    --apex-warning-subtle: #fffbeb;
-    --apex-danger-subtle: #fff1f2;
-    --apex-info-subtle: #eff6ff;
-    --sev-critical: 345 83% 41%;
-    --sev-high: 17 88% 40%;
-    --sev-medium: 38 95% 29%;
-    --sev-low: 224 76% 48%;
-    --sev-info: 215 19% 35%;
-    --viz-1: #0284c7;
-    --viz-2: #ea580c;
-    --viz-3: #059669;
-    --viz-4: #7c3aed;
-    --viz-5: #a16207;
-    --viz-6: #db2777;
-    --viz-7: #4f46e5;
-    --viz-8: #0d9488;
-    --apex-on-viz: #ffffff;
-    --apex-map-ocean: #e2e8f0;
-    --apex-map-land: #cbd5e1;
-    --apex-map-stroke: #94a3b8;
-    --apex-map-grid: #cbd5e1;
-    --apex-selection-bg: rgba(3, 105, 161, 0.18);
-    --apex-wash-accent: rgba(14, 165, 233, 0.10);
-    --apex-terminal-bg: #0b1220;
-    --apex-terminal-fg: #e2e8f0;
+  /* The package owns the palette (--apex-*), both themes and the print
+     override. Everything below is an alias: shadcn utilities (bg-card,
+     text-muted-foreground, ...) and names this console used before the
+     shared package. New code should prefer the package names.
+     Specificity has to match tokens.css, which paints the light palette on
+     `[data-theme="light"]` and, for print, on
+     `:root, [data-theme="dark"], [data-theme="light"]`. An alias declared
+     only on `:root` loses to both, so a light screen and every printed page
+     would keep the dark shadcn channels. Listing the same selectors here,
+     after the import, keeps the alias on whichever value won. */
+  :root,
+  [data-theme="dark"],
+  [data-theme="light"] {
+    /* Old channel names, kept so charts that read a channel still resolve.
+       The package's own variables are hex and `*-rgb`; they are not touched. */
+    --apex-canvas: var(--apex-bg-canvas-rgb);
+    --apex-sunken: var(--apex-bg-sunken-rgb);
+    --apex-border-strong: var(--apex-border-control-rgb);
+    --apex-border-strong-rgb: var(--apex-border-control-rgb);
+    --apex-text-disabled: var(--apex-text-muted-rgb);
+    --apex-text-disabled-rgb: var(--apex-text-muted-rgb);
+    --apex-accent-hover: var(--apex-focus-ring-rgb);
+    --apex-danger-solid: var(--apex-danger-rgb);
+    /* The package has no info colour; it is the same blue as sev-low. The
+       utilities read the `-rgb` form, so aliasing only `--apex-info` leaves
+       `text-info` and `bg-info-subtle` with no colour. */
+    --apex-info: var(--apex-sev-low-rgb);
+    --apex-info-rgb: var(--apex-sev-low-rgb);
+    --apex-info-subtle: var(--apex-sev-low-subtle);
+    --apex-info-subtle-rgb: var(--apex-sev-low-subtle-rgb);
+    --sev-critical: var(--apex-sev-critical-rgb);
+    --sev-high: var(--apex-sev-high-rgb);
+    --sev-medium: var(--apex-sev-medium-rgb);
+    --sev-low: var(--apex-sev-low-rgb);
+    --sev-info: var(--apex-sev-info-rgb);
+    --viz-1: var(--apex-viz-1);
+    --viz-2: var(--apex-viz-2);
+    --viz-3: var(--apex-viz-3);
+    --viz-4: var(--apex-viz-4);
+    --viz-5: var(--apex-viz-5);
+    --viz-6: var(--apex-viz-6);
+    --viz-7: var(--apex-viz-7);
+    --viz-8: var(--apex-viz-8);
+    --apex-on-viz: var(--apex-on-accent);
+    --apex-map-ocean: var(--apex-bg-sunken);
+    --apex-map-land: var(--apex-surface-3);
+    --apex-map-stroke: var(--apex-border-control);
+    --apex-map-grid: var(--apex-surface-3);
+    --apex-selection-bg: var(--apex-accent-subtle);
+    --apex-wash-accent: var(--apex-accent-subtle);
+    --apex-terminal-bg: var(--apex-bg-sunken);
+    --apex-terminal-fg: var(--apex-text-primary);
 
-    --background: var(--apex-canvas);
-    --foreground: var(--apex-text-primary);
-    --card: var(--apex-surface-1);
-    --card-foreground: var(--apex-text-primary);
-    --popover: var(--apex-surface-1);
-    --popover-foreground: var(--apex-text-primary);
-    --primary: var(--apex-accent);
-    --primary-foreground: var(--apex-on-accent);
-    --secondary: var(--apex-surface-2);
-    --secondary-foreground: var(--apex-text-primary);
-    --muted: var(--apex-surface-2);
-    --muted-foreground: var(--apex-text-secondary);
-    --accent: var(--apex-surface-3);
-    --accent-foreground: var(--apex-text-primary);
-    --destructive: var(--apex-danger-solid);
-    --destructive-foreground: 0 0% 100%;
-    --border: var(--apex-border-subtle);
-    --input: var(--control);
-    --ring: var(--apex-focus-ring);
-    --control: 216 16% 54%;
-    --warning: 26 90% 37%;
-    --success: 163 94% 24%;
-    --radius: 0.75rem;
+    --background: var(--apex-bg-canvas-rgb);
+    --foreground: var(--apex-text-primary-rgb);
+    --card: var(--apex-surface-1-rgb);
+    --card-foreground: var(--apex-text-primary-rgb);
+    --popover: var(--apex-surface-1-rgb);
+    --popover-foreground: var(--apex-text-primary-rgb);
+    --primary: var(--apex-accent-rgb);
+    --primary-foreground: var(--apex-on-accent-rgb);
+    --secondary: var(--apex-surface-2-rgb);
+    --secondary-foreground: var(--apex-text-primary-rgb);
+    --muted: var(--apex-surface-2-rgb);
+    --muted-foreground: var(--apex-text-secondary-rgb);
+    --accent: var(--apex-surface-3-rgb);
+    --accent-foreground: var(--apex-text-primary-rgb);
+    --destructive: var(--apex-danger-rgb);
+    --destructive-foreground: var(--apex-on-accent-rgb);
+    --border: var(--apex-border-subtle-rgb);
+    --input: var(--apex-border-control-rgb);
+    --ring: var(--apex-focus-ring-rgb);
+    --control: var(--apex-border-control-rgb);
+    --warning: var(--apex-warning-rgb);
+    --success: var(--apex-success-rgb);
+    --radius: var(--apex-radius-lg);
 
-    --scrollbar-thumb: #cbd5e1;
-    --scrollbar-thumb-hover: #94a3b8;
-    --scrollbar-track: #eef2f7;
-  }
-
-  .dark {
-    --apex-canvas: 220 36% 5%;
-    --apex-sunken: 218 40% 4%;
-    --apex-surface-1: 220 41% 9%;
-    --apex-surface-2: 221 40% 12%;
-    --apex-surface-3: 222 41% 17%;
-    --apex-border-subtle: 217 33% 17%;
-    --apex-border-strong: 215 25% 27%;
-    --apex-text-primary: 210 40% 98%;
-    --apex-text-secondary: 215 20% 65%;
-    --apex-text-muted: 216 17% 58%;
-    --apex-text-disabled: 215 19% 35%;
-    --apex-accent: 198 93% 60%;
-    --apex-accent-hover: 199 95% 74%;
-    --apex-accent-subtle: rgba(56, 189, 248, 0.12);
-    --apex-on-accent: 209 77% 7%;
-    --apex-focus-ring: 199 95% 74%;
-    --apex-danger: 351 95% 71%;
-    --apex-danger-solid: 347 77% 50%;
-    --apex-info: 213 94% 68%;
-    --apex-success-subtle: rgba(52, 211, 153, 0.12);
-    --apex-warning-subtle: rgba(251, 191, 36, 0.12);
-    --apex-danger-subtle: rgba(251, 113, 133, 0.12);
-    --apex-info-subtle: rgba(96, 165, 250, 0.12);
-    --sev-critical: 351 95% 71%;
-    --sev-high: 27 96% 61%;
-    --sev-medium: 48 96% 53%;
-    --sev-low: 213 94% 68%;
-    --sev-info: 215 20% 65%;
-    --viz-1: #0284c7;
-    --viz-2: #ea580c;
-    --viz-3: #059669;
-    --viz-4: #8b5cf6;
-    --viz-5: #a16207;
-    --viz-6: #db2777;
-    --viz-7: #6366f1;
-    --viz-8: #0d9488;
-    --apex-on-viz: #ffffff;
-    --apex-map-ocean: #020617;
-    --apex-map-land: #1e293b;
-    --apex-map-stroke: #334155;
-    --apex-map-grid: #1e293b;
-    --apex-selection-bg: rgba(56, 189, 248, 0.30);
-    --apex-wash-accent: rgba(56, 189, 248, 0.14);
-    --apex-terminal-bg: #030712;
-    --apex-terminal-fg: #e2e8f0;
-
-    --control: 215 16% 47%;
-    --warning: 43 96% 56%;
-    --success: 158 64% 52%;
-
-    --scrollbar-thumb: #334155;
-    --scrollbar-thumb-hover: #475569;
-    --scrollbar-track: #06090e;
-  }
-
-  /* Printed reports stay on the light palette even when the screen is dark. */
-  @media print {
-    .dark {
-      color-scheme: light;
-      --apex-canvas: 220 43% 97%;
-      --apex-sunken: 213 36% 95%;
-      --apex-surface-1: 0 0% 100%;
-      --apex-surface-2: 210 40% 96%;
-      --apex-surface-3: 214 32% 91%;
-      --apex-border-subtle: 214 32% 91%;
-      --apex-border-strong: 213 27% 84%;
-      --apex-text-primary: 222 47% 11%;
-      --apex-text-secondary: 215 19% 35%;
-      --apex-text-muted: 214 17% 43%;
-      --apex-text-disabled: 215 20% 65%;
-      --apex-accent: 201 96% 32%;
-      --apex-accent-hover: 201 90% 27%;
-      --apex-accent-subtle: #e0f2fe;
-      --apex-on-accent: 0 0% 100%;
-      --apex-focus-ring: 200 98% 39%;
-      --apex-danger: 345 83% 41%;
-      --apex-danger-solid: 345 83% 41%;
-      --apex-info: 224 76% 48%;
-      --apex-success-subtle: #ecfdf5;
-      --apex-warning-subtle: #fffbeb;
-      --apex-danger-subtle: #fff1f2;
-      --apex-info-subtle: #eff6ff;
-      --sev-critical: 345 83% 41%;
-      --sev-high: 17 88% 40%;
-      --sev-medium: 38 95% 29%;
-      --sev-low: 224 76% 48%;
-      --sev-info: 215 19% 35%;
-      --viz-4: #7c3aed;
-      --viz-7: #4f46e5;
-      --apex-map-ocean: #e2e8f0;
-      --apex-map-land: #cbd5e1;
-      --apex-map-stroke: #94a3b8;
-      --apex-map-grid: #cbd5e1;
-      --control: 216 16% 54%;
-      --warning: 26 90% 37%;
-      --success: 163 94% 24%;
-    }
+    --scrollbar-thumb: var(--apex-map-land);
+    --scrollbar-thumb-hover: var(--apex-map-stroke);
+    --scrollbar-track: var(--apex-bg-sunken);
   }
 
   * {
@@ -266,7 +171,7 @@
 .terminal-console {
   background-color: var(--apex-terminal-bg) !important;
   color: var(--apex-terminal-fg) !important;
-  border-color: hsl(215 25% 27%) !important;
+  border-color: var(--apex-border-control) !important;
 }
 .terminal-console pre,
 .terminal-console code,
@@ -275,28 +180,28 @@
   color: inherit;
 }
 .terminal-console .log-error {
-  color: #f87171 !important;
+  color: var(--apex-danger) !important;
 }
 .terminal-console .log-warn {
-  color: #fbbf24 !important;
+  color: var(--apex-warning) !important;
 }
 .terminal-console .log-success {
-  color: #34d399 !important;
+  color: var(--apex-success) !important;
   font-weight: 700;
 }
 .terminal-console .log-info {
-  color: #cbd5e1 !important;
+  color: var(--apex-text-secondary) !important;
 }
 
 .code-block-dark {
   background-color: var(--apex-terminal-bg) !important;
   color: var(--apex-terminal-fg) !important;
-  border-color: hsl(215 25% 27%) !important;
+  border-color: var(--apex-border-control) !important;
 }
 
 
 @layer base {
-  :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--apex-focus-ring); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   }

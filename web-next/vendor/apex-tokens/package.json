@@ -1,0 +1,21 @@
+{
+  "name": "@onixus/apex-tokens",
+  "version": "0.1.0",
+  "description": "APEX semantic design tokens, offline fonts, Tailwind presets and Rust constants",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/onixus/unified-platform.git", "directory": "design-system" },
+  "publishConfig": { "registry": "https://npm.pkg.github.com" },
+  "files": ["tokens.json", "tokens.css", "tailwind-v4.css", "tailwind-v3.cjs", "apex_tokens.rs", "fonts", "scripts", "tests", "LICENSE", "CHANGELOG.md", "README.md"],
+  "exports": {
+    "./tokens.json": "./tokens.json", "./tokens.css": "./tokens.css",
+    "./tailwind-v4.css": "./tailwind-v4.css", "./tailwind-v3": "./tailwind-v3.cjs",
+    "./apex_tokens.rs": "./apex_tokens.rs", "./check-colors": "./scripts/check-colors.mjs"
+  },
+  "bin": { "apex-check-colors": "./scripts/check-colors.mjs" },
+  "scripts": {
+    "generate": "node scripts/generate.mjs", "check": "node scripts/generate.mjs --check",
+    "test": "node --test tests/*.test.mjs",
+    "prepack": "npm run check && npm test", "prepublishOnly": "npm run check && npm test"
+  },
+  "engines": { "node": ">=22" }
+}

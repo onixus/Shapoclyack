@@ -99,7 +99,6 @@ const STAGE_META: Record<
   {
     title: string;
     description: string;
-    accentColor: string;
     topBorder: string;
     badgeBg: string;
     badgeText: string;
@@ -109,7 +108,6 @@ const STAGE_META: Record<
   OPEN: {
     title: "Open",
     description: "New findings requiring triage",
-    accentColor: "sky",
     topBorder: "border-t-primary",
     badgeBg: "bg-accent-subtle",
     badgeText: "text-primary",
@@ -118,7 +116,6 @@ const STAGE_META: Record<
   ACKNOWLEDGED: {
     title: "Acknowledged",
     description: "Confirmed & scoped findings",
-    accentColor: "amber",
     topBorder: "border-t-warning",
     badgeBg: "bg-warning-subtle",
     badgeText: "text-warning",
@@ -127,7 +124,6 @@ const STAGE_META: Record<
   PLANNED: {
     title: "Planned",
     description: "Scheduled for remediation sprint",
-    accentColor: "indigo",
     topBorder: "border-t-viz4",
     badgeBg: "bg-muted",
     badgeText: "text-viz4",
@@ -136,7 +132,6 @@ const STAGE_META: Record<
   FIXING: {
     title: "Fixing",
     description: "Patch or config in development",
-    accentColor: "orange",
     topBorder: "border-t-viz2",
     badgeBg: "bg-muted",
     badgeText: "text-viz2",
@@ -145,7 +140,6 @@ const STAGE_META: Record<
   VERIFYING: {
     title: "Verifying",
     description: "Testing fix & rescan validation",
-    accentColor: "violet",
     topBorder: "border-t-viz7",
     badgeBg: "bg-muted",
     badgeText: "text-viz7",
@@ -154,7 +148,6 @@ const STAGE_META: Record<
   CLOSED: {
     title: "Closed",
     description: "Verified remediated or exception",
-    accentColor: "emerald",
     topBorder: "border-t-success",
     badgeBg: "bg-success-subtle",
     badgeText: "text-success",

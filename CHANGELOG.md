@@ -125,6 +125,18 @@ candidate `shapoclyack-0.49-1111-rc1`. Plain-language notes:
   the connection pool. See [operator-evidence-api.md](docs/operator-evidence-api.md)
   and [local-operator-retrieval.md](docs/local-operator-retrieval.md).
 
+### Changed
+
+- The console takes its colours from `@onixus/apex-tokens` 0.1.0
+  ([#603](https://github.com/onixus/Shapoclyack/issues/603)). The package is
+  not published, so `web-next/vendor/apex-tokens` carries the
+  `onixus/unified-platform` `design-system/` tree at
+  `4c9b7d155d417d1245c5fcca651dbcd89d732ace` and `globals.css` only aliases
+  those variables. `npm run check:colors` runs the package colour gate in CI,
+  and `src/lib/apex-contrast.test.ts` requires 4.5:1 for text and 3:1 for
+  control borders and icons in both themes. Severity badges use the opaque
+  `*-subtle` plates: a `sev-high/10` tint over a light card was 4.48:1.
+
 ### Added
 
 - DAST in CI: `scripts/ci-dast.sh` stands the API image of the same build up
