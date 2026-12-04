@@ -6,11 +6,14 @@ owner guide for each behavior.
 
 ## Keep one procedure per task
 
-- Root README files introduce the product and select an installation path.
+- Root README files introduce the product and select an installation path. They name the audience (CISO, security engineer, operator) and do not copy procedures.
 - [docs/README.md](README.md) indexes technical contracts and records version scope.
-- [Wiki](wiki/README.md) supplies role playbooks, security processes and rollout guidance.
+- [Wiki](wiki/README.md) supplies role playbooks, security processes and rollout guidance. A control mapping there is an orientation, not a claim that the control is met.
+- [Server installation](server-install.ru.md) is the only no-build procedure. [Getting started](getting-started.md) is the kind lab and must say so in the first screen.
 - [ROADMAP.md](../ROADMAP.md) records delivery status and links to remaining work.
 - [CHANGELOG.md](../CHANGELOG.md) records release-specific behavior.
+
+When a release moves Pulse or the database head, update the root READMEs, the wiki home and the server guide in the same change. Do not leave a role page describing the previous prerelease as current.
 
 Link to an owner guide rather than copying its procedure or delivery table.
 When updating status, verify source evidence and distinguish merged code,
@@ -22,7 +25,7 @@ than claiming that a documentation review validated a deployment or CI build.
 | Tool | Purpose | Prerequisites and owner guide |
 |---|---|---|
 | `scripts/install-server.py` | Single-server prebuilt appliance; `prepare` creates configuration without Docker; `enable`/`disable` turn modules on and off | Linux, Python 3.9+, Docker Engine, Compose v2 with `up --wait` and `run --pull`, HTTPS proxy; [server installation](server-install.ru.md) |
-| `scripts/install-agent.sh` | Remote **sensor**, native or Docker; never Lariska | Root on a supported Linux distribution, provisioning key, staged sensor package or bundle URL for native installs; [sensor fleet](api-and-rbac.md#sensor-fleet-deployment-and-upgrade) |
+| `scripts/install-agent.sh` | Remote **sensor**, native or Docker; never Lariska | Root on a supported Linux distribution, provisioning key (`--key-stdin`), staged sensor package or bundle URL for native installs; [sensor installation](operations.md#sensor-installation-and-upgrade) |
 | `scripts/install-pulse.sh` | Pulse probing backend for hosts and image builds | Bash, curl, tar, SHA-256 utility; private releases additionally need jq or Python 3; source builds need cargo/git; [Pulse backend](pulse-backend.md) |
 | `scripts/install-cosign.sh DEST_DIR` | Reviewed cosign binary for release signing | Bash, curl, SHA-256 utility, install; [supply chain](supply-chain.md) |
 

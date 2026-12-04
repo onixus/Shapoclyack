@@ -1,18 +1,19 @@
 ### [Главная](README.md)
 
-#### Ролевые сценарии
+#### Кому читать
 
 - [Инженер ИБ](scenarios-security-engineer.md)
 - [Архитектор ИБ](scenarios-architect.md)
-- [CISO / Руководство](scenarios-ciso.md)
+- [CISO](scenarios-ciso.md)
 
-#### Процессы и внедрение
+#### Как внедрять
 
-- [Операционные процессы ИБ](security-processes.md)
-- [План внедрения и RACI](implementation-plan.md)
+- [Процессы ИБ](security-processes.md)
+- [План на 12 недель](implementation-plan.md)
 
-#### Технические руководства
+#### Как поставить
 
-- [Установка на сервер](../server-install.ru.md)
-- [Документация](../README.md)
+- [Сервер без сборки](../server-install.ru.md)
+- [Каталог руководств](../README.md)
+- [Релиз 0.51-1129](../releases/0.51-1129.md)
 - [Roadmap](../../ROADMAP.md)

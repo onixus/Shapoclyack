@@ -1,24 +1,32 @@
 # Getting started
 
-This guide starts an all-in-one installation, validates its dependencies, and
-runs the first authorized scan.
+This guide is the **local evaluation** path. It builds an image, starts a kind
+cluster and runs the first authorized scan. It is not the production install.
+
+| You are | Go to |
+|---|---|
+| Putting prebuilt images on one Linux server | [Server installation (RU)](server-install.ru.md). Do not follow the kind steps below. |
+| Deploying a cluster | [Kubernetes](../k8s/README.md), [Helm](helm.md) |
+| Evaluating on a workstation | Stay on this page |
 
 ## Server installation without a build
 
-Use the standalone `scripts/install-server.py` installer with Docker Compose:
+Copy `scripts/install-server.py` by itself. A checkout and a compiler are not
+required. Inspect, then start:
 
 ```bash
-sudo python3 scripts/install-server.py install --url https://scan.example.com
+sudo python3 scripts/install-server.py prepare --url https://scan.example.com
+# Read /opt/shapoclyack/compose.json, then:
+sudo python3 scripts/install-server.py start
 ```
 
-Copy just this script to the server; no repository checkout or build tools are
-needed. It pulls the digest-pinned release image, creates PostgreSQL and random
-credentials, runs migrations and waits for readiness. Optional modules are
-`--with screenshots` and `--bdu DIR`; an existing install uses `enable` and
-`disable`. A host HTTPS reverse proxy is required. See the
-[server installation guide (RU)](server-install.ru.md) for requirements,
-management, backups and upgrades. The kind workflow below is for
-local development and builds an image.
+`prepare` writes files and does not need Docker. `start` pulls the digest-pinned
+image, creates PostgreSQL and random credentials, runs migrations and waits for
+`/readyz`. `install` is the same two phases in one command; a second `install`
+refuses to overwrite the directory. Optional modules are `--with screenshots`
+and `--bdu DIR`. A host HTTPS reverse proxy is required. Screenshots stay off
+unless you enable that module. Requirements, TLS, backups and upgrades are in
+the [server installation guide (RU)](server-install.ru.md).
 
 ## Prerequisites
 
