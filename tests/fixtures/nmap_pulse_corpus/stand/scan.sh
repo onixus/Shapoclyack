@@ -53,7 +53,7 @@ if want pulse; then
 fi
 
 {
-  echo "nmap: $(nmap --version | head -1)"
+  echo "nmap: not installed (#548); nmap/*.xml is a frozen reference"
   echo "pulse: $(pulse --version)"
   echo "scanner_kernel: $(uname -sr)"
 } > "$CORPUS/tools.txt"

@@ -57,6 +57,8 @@ def test_corpus_stand_does_not_install_nmap() -> None:
     scan = (stand / "scan.sh").read_text(encoding="utf-8")
     assert "RECORD_PARTS:-pulse" in scan
     assert "do not re-record" in scan
+    assert "nmap --version" not in scan
+    assert not re.search(r"(?m)^\s*nmap\s", scan)
     record = (ROOT / "tests/fixtures/nmap_pulse_corpus/record.sh").read_text(encoding="utf-8")
     assert 'RECORD_PARTS:-pulse}" != "pulse"' in record
 
