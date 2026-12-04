@@ -149,7 +149,7 @@ Documentation is part of the feature definition. A behavior change is incomplete
 | Architecture or trust boundaries | `docs/architecture.md`; security policy when relevant | 
 | Developer workflow or validation | `docs/development.md` | 
 | Console look, components or UI strings | `docs/console-design-system.md` | 
-| Planned product behavior | `ROADMAP.md` or a focused design/roadmap document plus issues | 
+| Planned product behavior | `ROADMAP.md` (open work only) or a focused design document plus issues. Closed phase tables stay in `docs/archive/roadmap-phases.md` | 
 | Released behavior | `CHANGELOG.md`; update `ROADMAP.md` when a planned item lands | 
 
 ## Documentation conventions
