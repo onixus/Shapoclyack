@@ -66,6 +66,11 @@ RUN set -eux; \
     for pkg in libc6 libc-bin; do \
         dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$pkg")" ge '2.41-12+deb13u5'; \
     done; \
+    # OpenSSL CVE-2026-107494 and CVE-2026-124709. Fixed in
+    # 3.5.10-1~deb13u1; the pinned slim still has 3.5.7-1. This image installs
+    # libssl3t64, not the openssl CLI.
+    apt-get install -y --no-install-recommends --only-upgrade libssl3t64; \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libssl3t64)" ge '3.5.10-1~deb13u1'; \
     rm -rf /var/lib/apt/lists/*
 # Copy only client binaries, helpers, config and provenance; no vulnerable
 # distro copy, SSH server, host keys or privileged signing helper ships.

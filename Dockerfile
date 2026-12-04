@@ -300,6 +300,13 @@ RUN set -eux; \
     for pkg in libc6 libc-bin; do \
         dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$pkg")" ge '2.41-12+deb13u5'; \
     done; \
+    # OpenSSL CVE-2026-107494 and CVE-2026-124709. Fixed in
+    # 3.5.10-1~deb13u1; the pinned slim still has 3.5.7-1.
+    apt-get install -y --no-install-recommends --only-upgrade \
+        libssl3t64 openssl openssl-provider-legacy; \
+    for pkg in libssl3t64 openssl openssl-provider-legacy; do \
+        dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$pkg")" ge '3.5.10-1~deb13u1'; \
+    done; \
     rm -rf /var/lib/apt/lists/*
 
 # Pulse CLI for service_probe.backend=pulse|hybrid (GenDec release; see docs/pulse-backend.md).

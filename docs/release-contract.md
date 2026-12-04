@@ -18,7 +18,7 @@ policy, and customer-side verification. It does not repeat what other pages own:
 | The superseded `0.47-1009-rc1` candidate | [Candidate notes](releases/0.47-1009-rc1.md) |
 | Every bundled tool and dataset, with its licence | [Third-party components](third-party.md) |
 | How Pulse runs inside a scan | [Pulse backend](pulse-backend.md) |
-| How Pulse will be distributed | [ADR 0001](adr/0001-pulse-distribution-model.md) — **proposed, not yet decided** |
+| How Pulse is distributed | [ADR 0001](adr/0001-pulse-distribution-model.md) — **accepted 2026-12-03**: private GenDec, binary and source on request |
 
 ## What a release is
 
@@ -116,6 +116,26 @@ tag, never any other way:
    and new Pulse version and the expected effect on findings.
 5. **Shipped in the next release tag.** An existing tag is never rebuilt with a
    new Pulse — a rule kept by the release manager, see above.
+6. **Evidence archived with the publish.** `Jenkinsfile.publish` runs
+   `scripts/fetch-pulse-release-evidence.sh` before the image build and
+   archives `dist/pulse-evidence/`: GenDec's `checksums.txt` and
+   `checksums.txt.cosign.bundle`, `pulse-release-notes.json`,
+   `pulse-<version>.spdx.json` generated from `packaging/generate_sbom.sh` at
+   that tag, and `pulse-notice.txt`. The notice carries Cargo.toml's MIT
+   declaration for the Pulse binary (GenDec has no root LICENSE or NOTICE) and
+   the `third-party-licenses/` tree from the pinned tarball — the installer
+   copies only the binary, so those notices would otherwise not travel with the
+   image. GenDec's release workflow does not upload an SBOM; the script
+   refuses to invent one if the generator is absent. Downloads use curl
+   (`scripts/pulse-release-lib.sh`), not the `gh` CLI. If the agent has no
+   `cargo`, `cargo metadata --locked` runs in the pinned `rust:1.83.0-bookworm`
+   image and the tag's generator only turns that JSON into SPDX. The checksum file must
+   agree with `scripts/pulse-pinned.sha256` for every platform pinned at that
+   version, and the notice is taken only from a tarball whose digest matches
+   that pin. The binary and the source are not in this archive: the owner of
+   GenDec supplies those to a customer on request. The repository stays private.
+   The release notes under `docs/releases/` name this file and the Pulse version
+   it belongs to.
 
 **A release ships the latest Pulse.** The owner's rule is enforced, not
 remembered: `Jenkinsfile.publish` has a *Pulse is latest* stage before
@@ -141,8 +161,9 @@ mixing one release's scanner with another release's Pulse.
   scope there as part of the images, not an out-of-scope upstream issue.
 - **Timelines.** The same as for Shapoclyack's own code: acknowledgement within
   five business days, a remediation plan or status within 30 days for a
-  confirmed issue. No faster promise is made for Pulse specifically; whether to
-  make one is an open question in [ADR 0001](adr/0001-pulse-distribution-model.md).
+  confirmed issue. No faster promise is made for Pulse specifically.
+  [ADR 0001](adr/0001-pulse-distribution-model.md) decided distribution, not a
+  shorter clock.
 - **How the fix ships.** A signed GenDec release, pinned by the procedure above,
   in a new Shapoclyack release tag for every line SECURITY.md lists as receiving
   security fixes. The `CHANGELOG.md` entry goes under *Security*.
@@ -270,9 +291,12 @@ The tarball is read once into memory; its digest must be in your pin file
 before anything in it is parsed, and then the `pulse` inside it is hashed
 (nothing is unpacked) and must equal the binary in the image. This works for
 every published image, record or not. An image without its own pin file
-(0.45-0916 and earlier) is reported as "not compared" on that point. **Today
-this needs read access to GenDec**, which a customer does not have — that is the
-gap [ADR 0001](adr/0001-pulse-distribution-model.md) exists to close.
+(0.45-0916 and earlier) is reported as "not compared" on that point. **This
+check needs the tarball**, which a customer does not get from the public image.
+[ADR 0001](adr/0001-pulse-distribution-model.md) (accepted 2026-12-03) keeps
+GenDec private: the owner supplies the tarball and the source on request. The
+publish archive (checksums, cosign bundle, notes, SPDX SBOM, `pulse-notice.txt`)
+does not replace that tarball.
 
 ### 3. The pin against GenDec's signature
 

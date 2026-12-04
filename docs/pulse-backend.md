@@ -361,9 +361,11 @@ release being installed, and the images carry no cosign.
 
 This proves the release was produced by GenDec's release workflow. It does not
 prove the code that went into it was reviewed — it closes "the assets were
-swapped", not "a bad commit was merged". Whether GenDec's releases become
-public or its sources get built here is the proposed
-[ADR 0001](adr/0001-pulse-distribution-model.md), awaiting the owner's decision.
+swapped", not "a bad commit was merged". GenDec stays private
+([ADR 0001](adr/0001-pulse-distribution-model.md), accepted 2026-12-03). The
+owner supplies the binary and the source on request. A Shapoclyack publish
+archives the release checksums, the cosign bundle, the release notes and an
+SPDX SBOM built from that tag.
 
 **Checking the binary in a published image.** The image keeps the binary, not
 the tarball the pin is for, so the build also writes an install record —
@@ -993,10 +995,10 @@ are not silently rewritten or counted as final deployed acceptance.
 
 The former `pulse_shadow` module compared endpoints and OS family on a live run;
 its comparison now lives in `scripts/pulse_corpus.py`. The golden corpus
-is that comparison frozen: Nmap and Pulse run once against a fixed stand,
-the outputs are committed, and the gap is measured offline in CI. It exists
-because Nmap is going away ([ADR 0002](adr/0002-replacing-nmap-functions.md)) and
-what Pulse is measured against has to be recorded while Nmap still runs.
+is that comparison frozen: Nmap and Pulse were run once against a fixed stand,
+the outputs are committed, and the gap is measured offline in CI. Nmap is not
+installed on that stand any more (#548). Re-recording runs Pulse only;
+`nmap/*.xml` stays the historical reference and is not produced again.
 
 | Part | Where |
 |---|---|

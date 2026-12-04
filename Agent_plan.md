@@ -118,7 +118,7 @@ The **Pulse** module is an external native binary probe engine developed in the 
    Configured in [`scanner/config/default.yaml`](scanner/config/default.yaml) or environment variables:
    - `OCTO_SERVICE_BACKEND=pulse` (The only backend — fast banner, OS, and CVE probing). `nmap`, `hybrid` and `OCTO_PULSE_SHADOW` are refused at startup; see [`docs/nmap-migration.md`](docs/nmap-migration.md).
 
-Detailed usage, benchmark timings, and profile tuning are documented in [`docs/pulse-backend.md`](docs/pulse-backend.md). Which Pulse a release ships, how its pin changes and how a customer verifies it are in [`docs/release-contract.md`](docs/release-contract.md); how Pulse is distributed at all is the proposed [ADR 0001](docs/adr/0001-pulse-distribution-model.md) (#340).
+Detailed usage, benchmark timings, and profile tuning are documented in [`docs/pulse-backend.md`](docs/pulse-backend.md). Which Pulse a release ships, how its pin changes and how a customer verifies it are in [`docs/release-contract.md`](docs/release-contract.md); how Pulse is distributed is the accepted [ADR 0001](docs/adr/0001-pulse-distribution-model.md) (#340): GenDec stays private, the binary and source go to a customer on request, and a publish archives checksums, notes and an SPDX SBOM.
 
 ---
 
