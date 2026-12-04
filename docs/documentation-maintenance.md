@@ -10,7 +10,7 @@ owner guide for each behavior.
 - [docs/README.md](README.md) indexes technical contracts and records version scope.
 - [Wiki](wiki/README.md) supplies role playbooks, security processes and rollout guidance. A control mapping there is an orientation, not a claim that the control is met.
 - [Server installation](server-install.ru.md) is the only no-build procedure. [Getting started](getting-started.md) is the kind lab and must say so in the first screen.
-- [ROADMAP.md](../ROADMAP.md) records delivery status and links to remaining work.
+- [ROADMAP.md](../ROADMAP.md) records open delivery status, product boundaries, and exclusions. Closed phase tables stay in [docs/archive/roadmap-phases.md](archive/roadmap-phases.md). Do not copy them back.
 - [CHANGELOG.md](../CHANGELOG.md) records release-specific behavior.
 
 When a release moves Pulse or the database head, update the root READMEs, the wiki home and the server guide in the same change. Do not leave a role page describing the previous prerelease as current.
