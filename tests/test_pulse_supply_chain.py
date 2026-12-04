@@ -589,8 +589,28 @@ def test_publish_pipeline_archives_pulse_evidence_before_building():
     block = text[evidence:build]
     assert ".release-tooling/scripts/fetch-pulse-release-evidence.sh '${PULSE_VERSION}'" in block
     assert "GENDEC_READ_TOKEN" in block
+    assert 'TMPDIR="\\$WORKSPACE/.publish"' in block
     assert "archiveArtifacts artifacts: 'dist/pulse-evidence/*'" in block
     script = (REPO_ROOT / "scripts" / "fetch-pulse-release-evidence.sh").read_text()
     assert "pulse-notice.txt" in script
     assert "third-party-licenses" in script
+    assert "pulse-release-lib.sh" in script
+    assert "command -v gh" not in script
+    assert "rust:1.83.0-bookworm@sha256:" in script
     assert "params.DRY_RUN" not in block
+
+
+def test_evidence_checksum_parser_accepts_binary_mode_names(tmp_path):
+    """sha256sum -b prefixes the name with '*'; the pin scripts strip it."""
+    digest = "a" * 64
+    checksums = tmp_path / "checksums.txt"
+    checksums.write_text(f"{digest}  *dist/pulse-v9.9.9-linux-amd64.tar.gz\n", encoding="utf-8")
+    pins = tmp_path / "pins"
+    pins.write_text(f"v9.9.9 linux-amd64 {digest}\n", encoding="utf-8")
+    proc = subprocess.run(
+        ["bash", str(REPO_ROOT / "scripts" / "fetch-pulse-release-evidence.sh"),
+         "--verify-checksums", "v9.9.9", str(checksums), str(pins)],
+        capture_output=True, text=True, check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "linux-amd64" not in proc.stderr

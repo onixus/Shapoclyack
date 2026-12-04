@@ -8,92 +8,62 @@
 # this script builds SPDX 2.3 from the tag's packaging/generate_sbom.sh.
 #
 #   GH_TOKEN=… scripts/fetch-pulse-release-evidence.sh v1.6.0 dist/pulse-evidence
+#   scripts/fetch-pulse-release-evidence.sh --verify-checksums v1.6.0 checksums.txt scripts/pulse-pinned.sha256
 #
-# cargo and a checkout-capable git are required for the SBOM. The token needs
-# contents:read on onixus/GenDec. Nothing here is a substitute for the pin in
+# No gh and no cargo on the agent. Downloads go through scripts/pulse-release-lib.sh
+# (curl, the same private-release path as install-pulse.sh). The SBOM generator
+# is still the tag's own script. If cargo is on PATH it runs there; otherwise
+# cargo metadata runs in the pinned Rust image below and the generator only
+# replays that JSON. python3 and git are required either way. The token needs
+# contents:read on onixus/GenDec and is never placed in a URL or traced.
+#
+# Jenkinsfile.publish sets TMPDIR to a directory under $WORKSPACE. The docker
+# daemon there is the host's, so a /tmp path inside the controller does not
+# exist on the daemon. Nothing here is a substitute for the pin in
 # scripts/pulse-pinned.sha256: checksums.txt is recorded beside it, not trusted
 # instead of it.
 set -euo pipefail
 
-VERSION="${1:?usage: fetch-pulse-release-evidence.sh vX.Y.Z OUTDIR}"
-OUT="${2:?usage: fetch-pulse-release-evidence.sh vX.Y.Z OUTDIR}"
-REPO="${PULSE_GITHUB_REPO:-onixus/GenDec}"
+# Index digest of library/rust:1.83.0-bookworm. GenDec v1.6.0 is edition 2021;
+# bump this when a Pulse tag needs a newer compiler than this image.
+RUST_IMAGE='rust:1.83.0-bookworm@sha256:a45bf1f5d9af0a23b26703b3500d70af1abff7f984a7abef5a104b42c02a292b'
 
-case "$VERSION" in
-  v[0-9]*) ;;
-  *) echo "Pulse version must look like v1.6.0, got ${VERSION}" >&2; exit 2 ;;
-esac
-command -v gh >/dev/null || { echo "gh is required" >&2; exit 2; }
-if [[ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]]; then
-  export GH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN}}"
-elif ! gh auth token >/dev/null 2>&1; then
-  echo "GH_TOKEN or GITHUB_TOKEN with contents:read on ${REPO} is required" >&2
-  exit 2
-fi
-command -v git >/dev/null || { echo "git is required" >&2; exit 2; }
-command -v cargo >/dev/null || { echo "cargo is required to build the Pulse SBOM" >&2; exit 2; }
-command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 2; }
-
-mkdir -p "$OUT"
-OUT="$(cd "$OUT" && pwd)"
-
-echo "==> ${REPO} ${VERSION}: checksums and release notes"
-gh release download "$VERSION" --repo "$REPO" --clobber \
-  --pattern 'checksums.txt' \
-  --pattern 'checksums.txt.cosign.bundle' \
-  --dir "$OUT"
-test -s "${OUT}/checksums.txt"
-test -s "${OUT}/checksums.txt.cosign.bundle"
-gh release view "$VERSION" --repo "$REPO" --json tagName,name,body,publishedAt \
-  --jq '{tag:.tagName, name:.name, published:.publishedAt, notes:.body}' \
-  > "${OUT}/pulse-release-notes.json"
-python3 - "$OUT/pulse-release-notes.json" "$VERSION" <<'PY'
-import json, sys
-path, version = sys.argv[1:]
-doc = json.load(open(path, encoding="utf-8"))
-if doc.get("tag") != version:
-    raise SystemExit(f"release notes tag is {doc.get('tag')!r}, expected {version}")
-if not str(doc.get("notes") or "").strip():
-    raise SystemExit("release notes are empty")
-print(f"notes={len(doc['notes'])} chars tag={doc['tag']}")
-PY
-
-# The pin file is the trust anchor. checksums.txt must agree with it for every
-# platform this repository pins at VERSION, or the publish is shipping a
-# different byte string than the one review accepted.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=scripts/pulse-release-lib.sh
+. "${ROOT}/scripts/pulse-release-lib.sh"
 
-pinned_platform() {  # pinned_platform <version> <platform> <pins>
-  awk -v v="$1" -v p="$2" '
-    /^[[:space:]]*(#|$)/ { next }
-    $1 == v && $2 == p { print $3; exit }
-  ' "$3"
-}
-python3 - "$VERSION" "$OUT/checksums.txt" "$ROOT/scripts/pulse-pinned.sha256" <<'PY'
+verify_released_checksums() {  # verify_released_checksums <version> <checksums> <pins>
+  python3 - "$1" "$2" "$3" <<'PY'
 import sys
 version, checksums_path, pins_path = sys.argv[1:]
 
-def pins(path):
-    found = {}
+def fields(path):
     for number, raw in enumerate(open(path, encoding="utf-8"), 1):
         line = raw.split("#", 1)[0].strip()
-        if not line:
-            continue
-        parts = line.split()
+        if line:
+            yield number, line.split()
+
+def pins(path):
+    found = {}
+    for number, parts in fields(path):
         if len(parts) != 3 or len(parts[2]) != 64:
             raise SystemExit(f"{path}:{number}: not '<version> <platform> <sha256>'")
         found[(parts[0], parts[1])] = parts[2]
     return found
 
+def checksum_basename(field):
+    # sha256sum -b prefixes the name with '*'. install-pulse.sh and pulse-pin.sh
+    # strip it; a parser that does not will miss every platform.
+    name = field[1:] if field.startswith("*") else field
+    return name.rsplit("/", 1)[-1]
+
 def checksums(path):
     found = {}
-    for number, raw in enumerate(open(path, encoding="utf-8"), 1):
-        line = raw.strip()
-        if not line:
-            continue
-        digest, name = line.split()
-        # "digest  dist/pulse-v1.6.0-linux-amd64.tar.gz"
-        base = name.rsplit("/", 1)[-1]
+    for number, parts in fields(path):
+        if len(parts) != 2:
+            raise SystemExit(f"{path}:{number}: not '<sha256> [*]<path>'")
+        digest, name = parts
+        base = checksum_basename(name)
         prefix = f"pulse-{version}-"
         if not base.startswith(prefix) or not base.endswith(".tar.gz"):
             continue
@@ -113,22 +83,121 @@ for key, digest in sorted(pinned.items()):
         )
 print(f"checksums.txt agrees with the pin for {len(pinned)} {version} platform(s)")
 PY
+}
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/pulse-sbom.XXXXXX")"
+if [[ "${1:-}" == "--verify-checksums" ]]; then
+  verify_released_checksums "${2:?version}" "${3:?checksums}" "${4:?pins}"
+  exit 0
+fi
+
+VERSION="${1:?usage: fetch-pulse-release-evidence.sh vX.Y.Z OUTDIR}"
+OUT="${2:?usage: fetch-pulse-release-evidence.sh vX.Y.Z OUTDIR}"
+REPO="${PULSE_GITHUB_REPO:-onixus/GenDec}"
+TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+
+case "$VERSION" in
+  v[0-9]*) ;;
+  *) echo "Pulse version must look like v1.6.0, got ${VERSION}" >&2; exit 2 ;;
+esac
+if [[ -z "$TOKEN" ]]; then
+  echo "GH_TOKEN or GITHUB_TOKEN with contents:read on ${REPO} is required" >&2
+  exit 2
+fi
+command -v curl >/dev/null || { echo "curl is required" >&2; exit 2; }
+command -v git >/dev/null || { echo "git is required" >&2; exit 2; }
+command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 2; }
+
+mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/pulse-evidence.XXXXXX")"
+tmp="$work"
 trap 'rm -rf "$work"' EXIT
+
+echo "==> ${REPO} ${VERSION}: release notes"
+rc=0
+http_get "https://api.github.com/repos/${REPO}/releases/tags/${VERSION}" "${tmp}/release.json" \
+  -H "Authorization: Bearer ${TOKEN}" -H "Accept: application/vnd.github+json" || rc=$?
+if [[ "$rc" != 0 ]]; then
+  echo "could not read release ${VERSION} from ${REPO}" >&2
+  exit 1
+fi
+release_json="$(cat "${tmp}/release.json")"
+python3 - "$tmp/release.json" "$VERSION" "$OUT/pulse-release-notes.json" <<'PY'
+import json, sys
+src, version, dest = sys.argv[1:]
+doc = json.load(open(src, encoding="utf-8"))
+notes = str(doc.get("body") or "")
+if doc.get("tag_name") != version:
+    raise SystemExit(f"release notes tag is {doc.get('tag_name')!r}, expected {version}")
+if not notes.strip():
+    raise SystemExit("release notes are empty")
+json.dump(
+    {"tag": doc["tag_name"], "name": doc.get("name"), "published": doc.get("published_at"), "notes": notes},
+    open(dest, "w", encoding="utf-8"),
+)
+print(f"notes={len(notes)} chars tag={doc['tag_name']}")
+PY
+
+echo "==> ${REPO} ${VERSION}: checksums"
+fetch_asset "checksums.txt" "${OUT}/checksums.txt"
+fetch_asset "checksums.txt.cosign.bundle" "${OUT}/checksums.txt.cosign.bundle"
+test -s "${OUT}/checksums.txt"
+test -s "${OUT}/checksums.txt.cosign.bundle"
+verify_released_checksums "$VERSION" "${OUT}/checksums.txt" "${ROOT}/scripts/pulse-pinned.sha256"
+
+pinned_platform() {  # pinned_platform <version> <platform> <pins>
+  awk -v v="$1" -v p="$2" '
+    /^[[:space:]]*(#|$)/ { next }
+    $1 == v && $2 == p { print $3; exit }
+  ' "$3"
+}
+
 echo "==> SPDX SBOM from ${REPO}@${VERSION} packaging/generate_sbom.sh"
-# gh uses GH_TOKEN; the token must not appear in the clone URL.
-gh repo clone "$REPO" "$work/src" -- --depth 1 --branch "$VERSION" --quiet
+askpass="${work}/askpass"
+cat > "$askpass" <<'EOF'
+#!/bin/sh
+case "$1" in
+  Username*) printf '%s\n' x-access-token ;;
+  *) printf '%s\n' "$GIT_TOKEN" ;;
+esac
+EOF
+chmod 700 "$askpass"
+GIT_ASKPASS="$askpass" GIT_TOKEN="$TOKEN" GIT_TERMINAL_PROMPT=0 \
+  git clone --depth 1 --branch "$VERSION" "https://github.com/${REPO}.git" "$work/src"
 if [[ ! -f "$work/src/packaging/generate_sbom.sh" ]]; then
   echo "packaging/generate_sbom.sh is not in ${REPO}@${VERSION}; refusing to invent an SBOM" >&2
   exit 1
 fi
-# cargo metadata needs the locked tree. The token is not left in the SBOM.
-(
-  cd "$work/src"
-  bash packaging/generate_sbom.sh
-  cp target/pulse-*.spdx.json "$OUT/pulse-${VERSION}.spdx.json"
-)
+
+if command -v cargo >/dev/null 2>&1; then
+  (cd "$work/src" && bash packaging/generate_sbom.sh)
+else
+  command -v docker >/dev/null 2>&1 || {
+    echo "cargo is not installed and docker is not available; cannot build the Pulse SBOM" >&2
+    exit 2
+  }
+  echo "==> cargo metadata via ${RUST_IMAGE}"
+  docker run --rm \
+    -v "$work/src:/src:ro" \
+    -w /src \
+    -e CARGO_HOME=/tmp/cargo \
+    -e CARGO_TARGET_DIR=/tmp/target \
+    "$RUST_IMAGE" \
+    cargo metadata --locked --format-version 1 > "$work/metadata.json"
+  mkdir -p "$work/bin"
+  cat > "$work/bin/cargo" <<EOF
+#!/bin/sh
+if [ "\$1" = "metadata" ]; then
+  cat "$work/metadata.json"
+  exit 0
+fi
+echo "only cargo metadata is replayed; this agent has no compiler" >&2
+exit 1
+EOF
+  chmod 700 "$work/bin/cargo"
+  (cd "$work/src" && PATH="$work/bin:$PATH" bash packaging/generate_sbom.sh)
+fi
+cp "$work/src"/target/pulse-*.spdx.json "$OUT/pulse-${VERSION}.spdx.json"
 python3 - "$OUT/pulse-${VERSION}.spdx.json" "$VERSION" <<'PY'
 import json, sys
 path, version = sys.argv[1:]
@@ -163,8 +232,7 @@ fi
 echo "==> Pulse notice from ${notice_asset}"
 notice_tmp="${work}/tarball"
 mkdir -p "$notice_tmp"
-gh release download "$VERSION" --repo "$REPO" --clobber \
-  --pattern "$notice_asset" --dir "$notice_tmp"
+fetch_asset "$notice_asset" "${notice_tmp}/${notice_asset}"
 python3 - "$VERSION" "$notice_asset" "$notice_tmp/${notice_asset}" \
   "$ROOT/scripts/pulse-pinned.sha256" "$OUT/pulse-notice.txt" <<'PY'
 import hashlib
@@ -175,11 +243,14 @@ from pathlib import Path
 version, asset, tarball, pins_path, dest = sys.argv[1:]
 platform = asset.removeprefix(f"pulse-{version}-").removesuffix(".tar.gz")
 pinned = None
-for raw in Path(pins_path).read_text(encoding="utf-8").splitlines():
+for number, raw in enumerate(Path(pins_path).read_text(encoding="utf-8").splitlines(), 1):
     line = raw.split("#", 1)[0].strip()
     if not line:
         continue
-    ver, plat, digest = line.split()
+    parts = line.split()
+    if len(parts) != 3:
+        raise SystemExit(f"{pins_path}:{number}: not '<version> <platform> <sha256>'")
+    ver, plat, digest = parts
     if ver == version and plat == platform:
         pinned = digest
         break

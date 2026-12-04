@@ -58,7 +58,8 @@ not remove, what that costs:
 - The GenDec release itself ships `checksums.txt` and its keyless cosign
   bundle, not an SPDX file. `scripts/fetch-pulse-release-evidence.sh` records
   those two, the release notes, and an SPDX 2.3 SBOM built from
-  `packaging/generate_sbom.sh` at the same tag (`cargo metadata --locked`).
+  `packaging/generate_sbom.sh` at the same tag (`cargo metadata --locked`;
+  the publish agent runs that in a pinned Rust image when it has no cargo).
   `Jenkinsfile.publish` archives that set as `dist/pulse-evidence/` on every
   publish, including a dry run. It is the copy a customer receives; it is not
   a public GenDec release.
