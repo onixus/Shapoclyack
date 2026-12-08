@@ -1,9 +1,18 @@
 # Установка на Linux-сервер без сборки
 
-Самостоятельный установщик `scripts/install-server.py` разворачивает готовый
-релизный all-in-one образ (API, UI, сканер) и PostgreSQL через Docker Compose.
-Git, исходники проекта, компиляторы, Node.js, Go и доступ к приватному GenDec на
-сервере не нужны. Сам установщик использует только стандартную библиотеку Python.
+Это путь для **одного сервера с готовыми образами**. Локальный kind-стенд,
+который собирает образ, описан отдельно в [Getting started](getting-started.md)
+и на промышленный хост не переносится.
+
+Установщик `scripts/install-server.py` разворачивает релизный all-in-one образ
+(API, UI, сканер) и PostgreSQL через Docker Compose. Git, исходники, компиляторы,
+Node.js, Go и доступ к приватному GenDec на сервере не нужны. Скрипт использует
+только стандартную библиотеку Python.
+
+Текущие пины установщика — релиз `shapoclyack-0.51-1129`: подписанный Pulse
+`v1.6.0`, голова схемы `0108_product_licenses`. С `0.50-1124` новых миграций нет.
+Дайджесты индексов — в [заметках к релизу](releases/0.51-1129.md). Голый тег и
+`latest` не используйте.
 
 Это профиль для одного сервера: локальное выполнение сканов, постоянные Docker
 volumes, без HA. NATS и ClickHouse отключены, как в базовом Kubernetes-профиле;
@@ -31,16 +40,20 @@ firewall и Docker. Если GHCR требует авторизацию, пре�
 scp scripts/install-server.py user@server:/tmp/install-server.py
 ```
 
-На сервере:
+На сервере сначала посмотрите, что будет создано, и только потом запускайте:
 
 ```bash
 sudo install -m 0755 /tmp/install-server.py /usr/local/bin/shapoclyack-server
-sudo shapoclyack-server install --url https://scan.example.com
+sudo shapoclyack-server prepare --url https://scan.example.com
+# Прочитайте /opt/shapoclyack/compose.json и access.json, затем:
+sudo shapoclyack-server start
 ```
 
-По умолчанию создаётся `/opt/shapoclyack`; можно выбрать `--directory /srv/shapoclyack`.
-Эту же опцию затем указывайте в командах управления. Режим `prepare` вместо
-`install` только создаёт файлы, не требует Docker и ничего не запускает.
+`install` делает те же две фазы одной командой. Повторный `install` отказывается
+перезаписывать каталог: для уже созданной установки используйте `start`.
+По умолчанию каталог — `/opt/shapoclyack`; другой задаётся `--directory`, и ту же
+опцию нужно повторять в командах управления. `prepare` не требует Docker и ничего
+не запускает.
 
 Установщик:
 
