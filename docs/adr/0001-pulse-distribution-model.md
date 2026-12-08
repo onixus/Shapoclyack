@@ -1,10 +1,10 @@
 # ADR 0001: Distribution model for the default Pulse backend
 
-> Historical proposal against `1ed74b7` (2026-09-24); status remains Proposed. Subsequent signing and air-gap implementation is documented in [Supply chain](../supply-chain.md) and [Air gap](../air-gap.md). Statements about missing implementation below belong to the proposal baseline.
+> Decided by the owner on 2026-12-03. The body below is the proposal as written against `1ed74b7` (2026-09-24); statements about missing implementation belong to that baseline. Signing and air-gap implementation are in [Supply chain](../supply-chain.md) and [Air gap](../air-gap.md).
 
 | | |
 |---|---|
-| **Status** | **Proposed — decision by the owner.** The choice between the options below is a product decision; this record prepares it and recommends one, and changes nothing that depends on the answer. |
+| **Status** | **Accepted** — owner of `onixus/GenDec`, 2026-12-03. GenDec stays private. The Pulse binary and the source are supplied to a customer on request. A Shapoclyack publish archives the release `checksums.txt`, its cosign bundle, the release notes and an SPDX SBOM built from that tag (`scripts/fetch-pulse-release-evidence.sh`, `Jenkinsfile.publish`). This is not option A: the artifacts are not a public channel. It is not option B or C. |
 | **Issue** | [#340](https://github.com/onixus/Shapoclyack/issues/340) |
 | **Date** | 2026-09-24, against `main` at `1ed74b7` |
 | **Related** | Release contract: [docs/release-contract.md](../release-contract.md). Not decided here: [#447](https://github.com/onixus/Shapoclyack/issues/447) (what Pulse does in the pipeline), [#452](https://github.com/onixus/Shapoclyack/issues/452) (the port backend), [#313](https://github.com/onixus/Shapoclyack/issues/313) (signing the Shapoclyack images), [#339](https://github.com/onixus/Shapoclyack/issues/339) (air-gap feeds and mirrors) |
