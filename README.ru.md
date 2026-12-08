@@ -1,44 +1,96 @@
 # Shapoclyack
 
-Self-hosted платформа обнаружения внешней поверхности атаки и управления рисками уязвимостей (EASM · CAASM · RBVM).
+Self-hosted платформа обнаружения внешней поверхности атаки и управления уязвимостями по риску (EASM · CAASM · RBVM).
 
-[English](README.md) · [Документация](docs/README.md) · [Wiki](docs/wiki/README.md) · [Roadmap](ROADMAP.md) · [История изменений](CHANGELOG.md)
+[English](README.md) · [Установка](#выберите-установку) · [Для CISO](#для-ciso) · [Для инженера ИБ](#для-инженера-иб) · [Wiki](docs/wiki/README.md) · [Документация](docs/README.md) · [Roadmap](ROADMAP.md) · [История изменений](CHANGELOG.md)
 
-Документация описывает исходники `main` (`3ea6ea99`, после PR #696). Актуальный стабильный релиз — [`shapoclyack-0.51-1129`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129) от 2026-11-29, см. [заметки к релизу](docs/releases/0.51-1129.md) (предыдущий стабильный релиз — [`shapoclyack-0.50-1124`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.50-1124), [заметки](docs/releases/0.50-1124.md)). Для установки релиза сверяйтесь с документацией его тега и [границами версий](docs/README.md#version-scope).
+Находка привязана к устойчивому активу, а не к временному IP. Закрытый тикет не доказывает исправление: повторно смотрят детекторы, которые нашли проблему. Область сканирования явная и fail-closed. Свежая установка не сканирует, пока администратор тенанта её не утвердит.
 
-## Возможности платформы
+> Страницы описывают `main` (`3ea6ea99`, после PR #696). Актуальный стабильный релиз — [`shapoclyack-0.51-1129`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129) от 2026-11-29: подписанный Pulse `v1.6.0`, голова схемы `0108_product_licenses`, новых миграций с `0.50-1124` нет. Перед установкой тега читайте [заметки к релизу](docs/releases/0.51-1129.md) и [границы версий](docs/README.md#version-scope).
 
-- **Активы и история:** находки, владельцы и история устранения привязаны к подтверждённой идентичности актива, включая L2-обнаружение и нативные периметровые наблюдения RDP X.224 (`octo.perimeter_observation.v1`). [Правила корреляции](docs/asset-identity.md).
-- **Проверка устранения и кампании:** адрес и порт проверяются детекторами, которые нашли уязвимость, а однотипные проблемы объединяются в агрегированные проблемы и кампании устранения (`/api/problems`, `/api/remediation-campaigns`). Закрытый тикет сам по себе не подтверждает устранение. [Жизненный цикл и SLA](docs/vulnerability-lifecycle.md), [проблемы и кампании устранения](docs/remediation-campaigns.md).
-- **Нативное зондирование Pulse v1.6.0:** 60+ неаутентифицированных read-only проверок на базе плагинов Rhai (фазы 1–9) для инфраструктурных, веб- и ICS/SCADA-сервисов (Modbus, EtherNet/IP, S7, SMB, NTP, DNS, Cassandra, MSSQL, Oracle TNS, RMI, EPMD, iSCSI, DRDA, GIOP) с поддержкой схемы отчётов Pulse v3 (и обратной совместимостью с v2). [Бэкенд Pulse](docs/pulse-backend.md).
-- **Patch gaps и БДУ ФСТЭК:** пакеты сопоставляются с бюллетенями дистрибутивов с учётом бэкпортов, сборки Windows — с MSRC, а также выполняется маппинг угроз БДУ ФСТЭК России и формирование отчётности по 187-ФЗ. [Сопоставление ПО и CVE](docs/software-cve-matching.md), [сертификация и требования ФСТЭК](docs/fstec-certification.ru.md).
-- **Риск с бизнес-контекстом:** вероятность и ущерб — отдельные оси; зрелость эксплойта задаёт ограничения вероятности. [Модель риска](docs/risk-scoring.md).
-- **AI-оператор (опционально):** поддержка локальных моделей и внешних провайдеров (`local`, `xai`, `openrouter`, `omnirouter`, `openai_compatible`) со строгой проверкой публичных эндпоинтов и read-only MCP. [Архитектура AI-оператора](docs/local-operator.md), [провайдеры AI-оператора](docs/local-operator-providers.md).
-- **Распределённое сканирование:** сенсоры получают задания по исходящим соединениям NATS JetStream или HTTPS. [Сетевые требования](docs/network-requirements.md).
+## Выберите установку
 
-Машинно подтверждённое закрытие требует доказательства, что каждый детектор повторил проверку. При недостаточном покрытии находка возвращается в `FIXING`. Закрытие недоступного порта как `endpoint_unreachable` сохраняет `machine_verified = false`. [Сквозной пример](docs/demo-remediation-loop.md).
-
-## Быстрый старт
-
-Выберите профиль. Команды ниже выполняются из корня проверенной копии проекта.
-
-| Задача | Руководство | Требования |
+| Задача | Куда идти | Что уже должно быть |
 |---|---|---|
-| Один Linux-сервер, готовые образы | [Установка без сборки](docs/server-install.ru.md) | Python 3.9+, Docker Engine, Compose v2, HTTPS reverse proxy |
-| Локальная оценка со сборкой | [Getting started](docs/getting-started.md) | Docker, kind, kubectl, OpenSSL, от 4 ГБ свободной RAM; доступ к релизам Pulse (`v1.6.0`) |
-| Кластерное развёртывание | [Kubernetes / Kustomize](k8s/README.md), [Helm](docs/helm.md) | Кластер, registry, секреты и хранилища выбранного профиля |
+| Один Linux-сервер, без сборки | [Установка на сервер](docs/server-install.ru.md) | Linux amd64/arm64, Python 3.9+, Docker Engine, Compose v2, HTTPS reverse proxy |
+| Локальный стенд со сборкой | [Getting started](docs/getting-started.md) | Docker, kind, kubectl, OpenSSL, от 4 ГБ свободной RAM, доступ к релизам Pulse `v1.6.0` |
+| Кластер | [Kubernetes](k8s/README.md), [Helm](docs/helm.md) | Кластер, registry, секреты и хранилище выбранного профиля |
 
-Подготовка серверной установки и запуск:
+Сканируйте только разрешённую инфраструктуру.
+
+**Сенсор** и **агент** — разные узлы. Сенсор (`agent/worker.py`, ресурс API `agents`, `agent_kind = scanner`) забирает задания сканирования. Агент Lariska (`agent_kind = endpoint`) только сдаёт инвентаризацию хоста и задания не получает.
+
+### Один Linux-сервер
+
+На сервер копируется один файл `scripts/install-server.py`. Клон репозитория не нужен.
 
 ```bash
 sudo python3 scripts/install-server.py prepare --url https://scan.example.test
-# Проверьте /opt/shapoclyack/compose.json, затем запустите установку:
+# Проверьте /opt/shapoclyack/compose.json, затем:
 sudo python3 scripts/install-server.py start
 ```
 
-`prepare` создаёт конфигурацию и секреты без Docker. `start` скачивает образы, делает дамп PostgreSQL, выполняет миграции (включая `0097`–`0106` до головы схемы `0106_saml_session_binding`) и ждёт readiness; на это время API останавливается. Руководство описывает перенос одного файла установщика, настройку TLS, начальные учётные данные, резервирование и обновление.
+`prepare` пишет конфигурацию и секреты и не требует Docker. `start` скачивает образы по digest, делает дамп PostgreSQL, выполняет миграции и ждёт `/readyz`. На это время API остановлен. TLS, начальный пароль `admin`, резервные копии и обновление — в [руководстве по установке](docs/server-install.ru.md). `install` делает prepare и start одним шагом.
 
-Синхронизация вынесенных из образов плагинов Rhai для Pulse, базы угроз БДУ ФСТЭК и настройка L2-лимитов таблицы соседей:
+Обновление уже созданного каталога — это не повторный `install --image`. Повторный `install` отказывается перезаписывать каталог. Сохраните `compose.json`, замените только `services.api.image` на `tag@sha256:<digest>` и выполните `start`. Берите [индексы 0.51-1129](docs/releases/0.51-1129.md). Голый тег может сдвинуться. `latest` установщик не принимает.
+
+### Локальный стенд
+
+```bash
+git clone https://github.com/onixus/Shapoclyack.git
+cd Shapoclyack
+scripts/dev-up.sh
+curl --fail --cacert .dev-tls/ca.crt https://127.0.0.1:8080/api/health
+```
+
+Добавьте `.dev-tls/ca.crt` в доверенные и откройте **https://127.0.0.1:8080**. Используйте `127.0.0.1`, не `localhost`. Учётные записи стенда, утверждение области и первый скан — в [Getting started](docs/getting-started.md). Удаление: `scripts/dev-down.sh`.
+
+## Для CISO
+
+Платформа отвечает на четыре управленческих вопроса. Она не заменяет комитет по рискам, а сопоставление с контролем — это не сертификат.
+
+| Вопрос | Где смотреть | Что считается ответом |
+|---|---|---|
+| Что открыто и у кого владелец? | Главная `/`, активы | История живёт на активе, а не на IP. Актив без `owner_email` — пробел управления, а не «чистый» реестр. |
+| Что уже эксплуатируют? | `/threats` (вкладка внутри «Уязвимости») | CISA KEV, EPSS и идентификаторы БДУ ФСТЭК стоят рядом с наблюдаемой находкой. Запись БДУ без CVE находку не создаёт. |
+| Исправление сделано или закрыт только тикет? | `/adoption`, `/campaigns` | `machine_verified = true` — каждый обнаруживший детектор посмотрел снова. `endpoint_unreachable` закрывает порт с этой точки наблюдения и оставляет `machine_verified = false`. |
+| Что показать аудитору? | `/reports`, `/compliance` | Фабрика строит `executive`, `technical` и `compliance`. Подписанный пакет доказательств — отдельная выгрузка, не четвёртый вид отчёта. |
+
+Что фабрика отчётов реально покрывает: приказы ФСТЭК № 117 (ГИС), № 21 (ИСПДн) и № 239 (КИИ), технические наблюдения по 187-ФЗ со ссылкой на меры приказов № 235 и № 239, ГОСТ Р 57580.1-2017. Приказов № 17 и № 31 и отдельного отчёта NIST CSF 2.0 / SP 800-53 в каталоге нет. [Дорожная карта сертификации ФСТЭК](docs/fstec-certification.ru.md) — план закрытия разрывов, не свидетельство.
+
+Ролевые сценарии, регламент и план на 12 недель — в [вики](docs/wiki/README.md). Для этой роли начните со [сценариев CISO](docs/wiki/scenarios-ciso.md).
+
+## Для инженера ИБ
+
+| Задача | Руководство |
+|---|---|
+| Утвердить область, запустить скан, прочитать прогон | [Getting started](docs/getting-started.md), [эксплуатация](docs/operations.md) |
+| Триаж, SLA, верификация, принятие риска | [Жизненный цикл](docs/vulnerability-lifecycle.md) |
+| Собрать одну проблему и вести исправление по флоту | [Проблемы и кампании](docs/remediation-campaigns.md) |
+| Пробы Pulse, плагины Rhai, границы доказательства | [Бэкенд Pulse](docs/pulse-backend.md) |
+| Пакеты, бэкпорты, MSRC | [Сопоставление ПО и CVE](docs/software-cve-matching.md) |
+| Вероятность и ущерб как отдельные оси | [Модель риска](docs/risk-scoring.md) |
+| Тенанты, RBAC, MFA, OIDC, SAML SLO, SCIM, токены | [API и RBAC](docs/api-and-rbac.md) |
+| Выносной сенсор (не Lariska) | [Установка сенсора](docs/operations.md#sensor-installation-and-upgrade) |
+| AI-оператор и read-only MCP | [Оператор](docs/local-operator.md), [провайдеры](docs/local-operator-providers.md), [MCP](docs/mcp.md) |
+| Маршруты и темы консоли | [Web UI](docs/ui.md) |
+
+Ежедневные экраны: **Сканирование → Внешний / Внутренний** (`/scans/external`, `/scans/internal`), **Уязвимости** (проблемы, кампании и KEV — вкладки, не отдельные приложения), **Отчёты**, **Результаты программы** (`/adoption`). Пошагово по-русски — в [сценариях инженера](docs/wiki/scenarios-security-engineer.md).
+
+Коротко про замкнутый цикл:
+
+```mermaid
+flowchart LR
+    A["Обнаружение<br/>разрешённый скан"] --> B["Учёт<br/>находка + владелец + SLA"]
+    B --> C["Устранение"]
+    C --> D["Проверка<br/>те же детекторы, та же точка"]
+    D -->|все посмотрели,<br/>не наблюдают| E["CLOSED<br/>machine_verified = true"]
+    D -->|наблюдают снова| F["FIXING"]
+    D -->|не смогли увидеть| G["FIXING<br/>inconclusive"]
+    D -->|порт закрыт<br/>с этой точки| H["CLOSED<br/>endpoint_unreachable<br/>machine_verified = false"]
+```
+
+Плагины, оверлей БДУ и лимиты L2-таблицы соседей в образ не входят. Загружайте их, только если функция нужна, и фиксируйте ref плагинов на проверенный коммит:
 
 ```bash
 PULSE_PLUGINS_REF=<тег-или-полный-коммит> \
@@ -48,72 +100,44 @@ python3 scripts/fetch-bdu-threats.py
 sudo ./scripts/neigh-table-limits.sh
 ```
 
-Локальный стенд:
+## Что входит в 0.51-1129
 
-```bash
-git clone https://github.com/onixus/Shapoclyack.git
-cd Shapoclyack
-scripts/dev-up.sh
-curl --fail --cacert .dev-tls/ca.crt https://127.0.0.1:8080/api/health
-```
-
-Добавьте `.dev-tls/ca.crt` в доверенные сертификаты браузера и откройте **https://127.0.0.1:8080**. Учётные записи стенда и первый скан описаны в [Getting started](docs/getting-started.md). Удаление стенда: `scripts/dev-down.sh`.
-
-Сканируйте только разрешённую инфраструктуру. Свежая установка не выполняет сканы до утверждения области сканирования администратором тенанта.
-
-## Документация и Wiki
-
-| Задача | Источник |
+| Образ | Содержимое |
 |---|---|
-| Ролевые сценарии, процессы ИБ и план внедрения на 12 недель | [Корпоративная Wiki](docs/wiki/README.md) |
-| Архитектура и потоки данных | [Архитектура](docs/architecture.md) |
-| Агрегированные проблемы и кампании устранения (`/api/problems`, `/api/remediation-campaigns`) | [Проблемы и кампании устранения](docs/remediation-campaigns.md) |
-| Тенанты, RBAC, MFA, OIDC, SAML SLO (с привязкой сессий), SCIM и сервисные токены | [API и RBAC](docs/api-and-rbac.md) |
-| Версии API, экспорт CSV/NDJSON и Python-клиент | [API v1 и SDK](docs/api-versioning.md) |
-| Отчёты, комплаенс 187-ФЗ, маппинг угроз БДУ ФСТЭК и подписанные пакеты доказательств | [Отчёты](docs/reports-and-compliance.md), [пользовательский комплаенс](docs/custom-compliance.md), [ФСТЭК / БДУ](docs/fstec-certification.ru.md) |
-| AI-оператор, локальный вывод, провайдеры `xai` / `openai_compatible` и MCP | [AI-оператор](docs/local-operator.md), [провайдеры AI-оператора](docs/local-operator-providers.md), [MCP](docs/mcp.md) |
-| Консоль управления APEX (единые вкладки навигации, доска 1440px, тёмная/светлая темы) | [Web UI](docs/ui.md), [дизайн-система консоли](docs/console-design-system.md) |
-| Сенсоры, агенты, плагины Pulse, мониторинг и резервирование | [Эксплуатация](docs/operations.md), [конфигурация](docs/configuration.md) |
-| Статус поставки и оставшиеся работы | [Enterprise roadmap](ROADMAP.md#enterprise-readiness-review-epic-370) |
-| Полный каталог руководств | [docs/README.md](docs/README.md) |
+| `ghcr.io/onixus/shapoclyack-aio` | API, Web UI и сканер |
+| `ghcr.io/onixus/shapoclyack-api` | API и Web UI |
+| `ghcr.io/onixus/shapoclyack-scanner` | Сканер и среда сенсора (`python -m agent`) |
 
-**Сенсор** запускает сканы (`agent/worker.py`, API-ресурс `agents`, `agent_kind = scanner`). **Агент** Lariska собирает инвентаризацию внутри хоста (`agent_kind = endpoint`) и не получает задания сканирования.
+Все три публикуются для `linux/amd64` и `linux/arm64`. Внутри — подписанный Pulse `v1.6.0`, бинарников Nmap и скриптов NSE нет. Профиль с бэкендом Nmap или `nmap_timing` отклоняется при загрузке. Последний релиз с тегом `-nmap` — `0.47-1009-rc1`. Подробности: [отказ от Nmap](docs/nmap-migration.md).
 
-Исходники wiki и её sidebar проходят ревью в этом репозитории. Локальная подготовка страниц GitHub Wiki без публикации:
+`shapoclyack-screenshot-worker` — четвёртый образ, тот же тег, без `:latest`. В установку по умолчанию он **не входит**. Снимки страниц оставляйте выключенными, пока модуль явно не включён и не задан `SCREENSHOT_WORKER_URL`. См. [заметки к релизу](docs/releases/0.51-1129.md).
 
-```bash
-scripts/publish-wiki.sh --output /tmp/shapoclyack-wiki
-```
+Дайджесты индексов `0.51-1129` — в этих заметках. Пины установщика зафиксированы; контрольные суммы Pulse `v1.6.0` лежат в `scripts/pulse-pinned.sha256`. Проверка артефактов: [контракт релиза](docs/release-contract.md). Предыдущий стабильный релиз: [0.50-1124](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.50-1124) ([заметки](docs/releases/0.50-1124.md)). История: [CHANGELOG](CHANGELOG.md).
 
-Порядок сопровождения и публикации: [документация](docs/documentation-maintenance.md).
+Два ограничения из заметок 0.51, чтобы их не планировали как факт:
 
-## Разработка и тестирование
+- «10 тысяч хостов в час» — модель, не замер установленного флота.
+- Нельзя смешать сканер 0.51 с Pulse `v1.5.0` и образы 0.50 с бинарём 1.6. Откат — предыдущий релиз целиком.
 
-Python 3.11/3.12, Node.js 26+. Установка зависимостей и проверки с PostgreSQL/NATS описаны в [руководстве разработчика](docs/development.md).
+## Разработка
+
+Python 3.11 или 3.12, Node.js 26+. Зависимости и прогон с PostgreSQL/NATS — в [руководстве разработчика](docs/development.md). Карта каталогов — в [английской версии](README.md#repository-layout).
 
 ```bash
 scripts/ci-lint.sh
 python -m pytest tests/test_server_installer.py tests/test_agent_install_pins.py -q
 ```
 
-Это проверки установщиков; полный CI требует отдельных тестовых PostgreSQL и NATS.
+Это проверки установщиков. Они не доказывают, что стенд поднялся.
 
-Карта каталогов находится в [английской версии README](README.md#repository-layout).
+Исходники вики, включая `_Sidebar.md`, ревьюятся в этом репозитории. Локальный просмотр GitHub Wiki без публикации:
 
-## Релизы и образы
+```bash
+scripts/publish-wiki.sh --output /tmp/shapoclyack-wiki
+```
 
-Актуальный стабильный релиз: [shapoclyack-0.51-1129](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129) ([заметки](docs/releases/0.51-1129.md), Pulse `v1.6.0`, схема БД `0108_product_licenses`, новых миграций нет). Предыдущий стабильный релиз: [shapoclyack-0.50-1124](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.50-1124) ([заметки](docs/releases/0.50-1124.md)). Полная история изменений — в [CHANGELOG.md](CHANGELOG.md).
-
-| Образ | Содержимое |
-|---|---|
-| `ghcr.io/onixus/shapoclyack-aio` | API, Web UI и сканер (включает патч `nuclei` с `go-jose/v4` `v4.1.6` против CVE-2026-116587) |
-| `ghcr.io/onixus/shapoclyack-api` | API и Web UI |
-| `ghcr.io/onixus/shapoclyack-scanner` | Сканер и сенсор (`python -m agent`, включает патч `nuclei` с `go-jose/v4` `v4.1.6`) |
-
-В production фиксируйте проверенный `tag@sha256:<digest>`. Дайджесты индексов `shapoclyack-0.51-1129` записаны в [заметках к релизу](docs/releases/0.51-1129.md). Значения по умолчанию в установщиках закреплены по digest (контрольные суммы бинарных сборок Pulse `v1.6.0` зафиксированы в `scripts/pulse-pinned.sha256`). [Контракт релиза](docs/release-contract.md) описывает проверку артефактов.
+Правила сборки и публикации: [сопровождение документации](docs/documentation-maintenance.md).
 
 ## Лицензия и безопасность
 
-Проект распространяется под [Apache 2.0](LICENSE). Условия зависимостей — в [сторонних лицензиях](docs/third-party.md), порядок раскрытия уязвимостей и поддерживаемые версии — в [политике безопасности](.github/SECURITY.md).
-
-Образы используют нативный движок Pulse (`v1.6.0`) и не содержат бинарных файлов Nmap или скриптов NSE (публикуются только три образа: `scanner`, `api`, `aio`; последний релиз с тегом `-nmap` — `0.47-1009-rc1`). Продукт больше не запускает Nmap: любая конфигурация с бэкендом Nmap или параметром `nmap_timing` отклоняется при загрузке, а плагины Rhai управляются отдельно от слоёв контейнера через `scripts/fetch-pulse-plugins.sh` в `service_probe.pulse.plugins_dir`. Что заменено, как читаются старые прогоны и какие разрывы остались — в [Migrating off Nmap](docs/nmap-migration.md) (на английском).
+[Apache 2.0](LICENSE). Раскрытие уязвимостей и поддерживаемые версии: [политика безопасности](.github/SECURITY.md). Зависимости: [сторонние лицензии](docs/third-party.md).

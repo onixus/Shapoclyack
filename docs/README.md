@@ -26,7 +26,8 @@ The bare word "agent" always means the Lariska endpoint Agent; anything that cla
 
 | Goal | Authoritative guide | 
 | ----- | ----- | 
-| Evaluate the platform and run a first scan | [Getting started](getting-started.md) | 
+| Install prebuilt images on one Linux server | [Server installation (RU)](server-install.ru.md) |
+| Evaluate locally and run a first scan | [Getting started](getting-started.md) | 
 | Demonstrate scan -> remediation -> mechanical re-verification | [Closed-loop remediation demo](demo-remediation-loop.md) | 
 | Read the Enterprise Wiki & role scenarios | [Enterprise Wiki (База знаний)](wiki/README.md) 🇷🇺 | 
 | Understand components, trust boundaries, and data flow | [Architecture](architecture.md) | 
@@ -148,7 +149,7 @@ Documentation is part of the feature definition. A behavior change is incomplete
 | Architecture or trust boundaries | `docs/architecture.md`; security policy when relevant | 
 | Developer workflow or validation | `docs/development.md` | 
 | Console look, components or UI strings | `docs/console-design-system.md` | 
-| Planned product behavior | `ROADMAP.md` or a focused design/roadmap document plus issues | 
+| Planned product behavior | `ROADMAP.md` (open work only) or a focused design document plus issues. Closed phase tables stay in `docs/archive/roadmap-phases.md` | 
 | Released behavior | `CHANGELOG.md`; update `ROADMAP.md` when a planned item lands | 
 
 ## Documentation conventions
@@ -220,14 +221,14 @@ was superseded by `0.48-1021` (`main @ b86aea6`, after #577, [notes](releases/0.
 
 | Area | Current guide | 
 | ----- | ----- | 
-| Tenant MFA coverage, IdP-authoritative OIDC and SCIM, scan queue admission, sensor mTLS and signed sensor bundles | [Identity, fleet trust and the scan queue](api-and-rbac.md#identity-fleet-trust-and-the-scan-queue) | 
+| Tenant MFA coverage, IdP-authoritative OIDC and SCIM, scan queue admission, sensor mTLS and signed sensor bundles | [Queue admission](api-and-rbac.md#queue-priority-concurrency-and-admission), [sensor fleet](api-and-rbac.md#sensor-fleet-deployment-and-upgrade), [MFA coverage](api-and-rbac.md#coverage-by-authority-in-a-tenant-504) | 
 | Verification detector coverage, observing vantage and unreachable closure | [Vulnerability lifecycle](vulnerability-lifecycle.md) | 
 | TLS certificate strength, chain trust and explicit probe coverage | [Pulse backend](pulse-backend.md#what-the-probe-checks-and-what-it-can-establish) | 
 | Structured web technology catalogue and exposed consoles | [Web fingerprinting](web-fingerprinting.md) | 
 | Confirmed subdomain takeover candidates and bounded HTTP confirmation | [Configuration](configuration.md#subdomain-takeover-detection) | 
 | Expanded service product matching and distribution backports | [Retro CVE matching](retro-cve-matching.md) | 
 | Scanner contracts (#561, #563–#565) | [Nmap migration](nmap-migration.md), [shared execution](shared-scan-execution.md), [evidence](finding-evidence.md), [retro CVE matching](retro-cve-matching.md) | 
-| Service credentials and CMDB (#566, included through #570) | [Token rotation and CIDRs](api-and-rbac.md#service-tokens), [ServiceNow synchronization](asset-context.md#asset-discovery-scope-and-cmdb-sync-566) | 
+| Service credentials and CMDB (#566, included through #570) | [Token rotation and CIDRs](api-and-rbac.md#service-tokens), [CMDB / AD import](asset-context.md#cmdb-ad) | 
 | Sensor integrity (#570) | [Schema and signature rollout](operations.md#sensor-result-integrity-schemas-and-signatures); schema mode defaults to `warn`, signatures enforced | 
 | Deployment (#573) | [Helm chart](helm.md), including parity with the Kustomize base; OCI publication is not set up | 
 | Ticket integration (#571) | [API contract](api-and-rbac.md): configurable mapping and GitHub/GitLab transports; Azure DevOps remains open | 
