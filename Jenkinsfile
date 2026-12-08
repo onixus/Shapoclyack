@@ -78,13 +78,13 @@ pipeline {
   }
 
   stages {
-    // Всё до тестов и веб-гейта включительно идёт на Linux-узле gaming-amd64
-    // (VM Fedor), а не на маке. На маке две ячейки pytest по ~26 минут делили
+    // Всё до тестов и веб-гейта включительно идёт на Linux-узле linux-amd64
+    // (192.168.68.127, Arch), а не на маке. На маке две ячейки pytest по ~26 минут делили
     // Docker-VM и VirtioFS со всеми остальными сборками контроллера: стадия
     // Tests занимала ~54 минуты из 85 (main #75), а ветки часами стояли в
     // очереди за executor'ами мака ещё до первой стадии.
     //
-    // Исходники Fedor берёт с GitHub, а не со stash'а мака: stash требует
+    // Исходники узел берёт с GitHub, а не со stash'а мака: stash требует
     // executor мака, а очередь к ним и была проблемой. SCM-путь джобы —
     // локальный /Users/onixus/Git/Shapoclyack, которого на Linux нет, поэтому
     // implicit checkout здесь выключен, а ревизия та же самая: scm.extensions
@@ -96,8 +96,7 @@ pipeline {
     // Стадии образа, E2E, Trivy, SBOM и нагрузки пока на маке (native arm64,
     // daemon cache), со своим implicit checkout из локального репозитория.
 
-    // Узел живёт, только пока включены винда и VM. Без этой стадии
-    // выключенная VM означала бы, что сборка молча висит в очереди до
+    // Узел exclusive: без живого канала сборка молча висит в очереди до
     // общего таймаута в 90 минут. Здесь на то, чтобы узел взял сборку, есть
     // 10 минут, после чего она падает (FAILURE, не ABORTED) с сообщением,
     // что искать. Таймаут и node — в script, а не через agent и options:
@@ -110,26 +109,26 @@ pipeline {
         script {
           try {
             timeout(time: 10, unit: 'MINUTES') {
-              node('gaming-amd64') {
+              node('linux-amd64') {
                 sh 'echo "[ci] node: $(uname -srm), docker $(docker version --format {{.Server.Version}})"'
               }
             }
           } catch (err) {
             // Ручной Abort сюда тоже попадает, но результат сборки от error
             // не улучшится: ABORTED хуже FAILURE и остаётся.
-            error "gaming-amd64 did not take the build within 10 minutes (${err}): is VM Fedor running? " +
-              'See the gaming-amd64 section of the local-jenkins notes (VBoxManage list runningvms on win116).'
+            error "linux-amd64 did not take the build within 10 minutes (${err}): is the Arch node " +
+              '192.168.68.127 online and is the Jenkins agent channel up?'
           }
         }
       }
     }
 
     stage('Checks on Linux') {
-      agent { label 'gaming-amd64' }
+      agent { label 'linux-amd64' }
       // timeout в options стадии действует до входа в agent, то есть и на
       // ожидание узла: если хост упал между пробой выше и этой стадией,
       // сборка не висит в очереди до общего таймаута. 160 минут: pytest на
-      // Fedor (6 vCPU) занимает около 105–120 минут на версию Python.
+      // прежнем 6 vCPU занимал около 105–120 минут на версию Python.
       // 140 минут оборвали security-audit-c77a1 #6 на зелёных 97%.
       // Вместе с образом на маке и DAST это остаётся в общих 245.
       options {
@@ -150,12 +149,12 @@ pipeline {
               // обязателен: checkout не удаляет неотслеживаемое, и удалённый в
               // ревизии тест иначе прогонялся бы из прошлого билда.
               //
-              // У этого шага есть и вторая роль. На Fedor включён SELinux, и
-              // docker run -v без :z не читает домашний каталог агента
-              // (Permission denied). docker.inside монтирует воркспейс с ,z и
-              // перемечает его в container_file_t, а файлы, созданные потом
-              // checkout'ом, метку каталога наследуют. На этом держится
-              // scripts/ci-semgrep.sh, который монтирует воркспейс без :z.
+              // У этого шага есть и вторая роль. docker.inside монтирует воркспейс
+              // с ,z. На узле с SELinux это перемечает каталог в container_file_t,
+              // и файлы checkout'а метку наследуют — иначе docker run -v без :z
+              // не читает домашний каталог агента. На Arch этого нет, но шаг
+              // тот же: на нём держится scripts/ci-semgrep.sh, который монтирует
+              // воркспейс без :z.
               docker.image(PYTHON_IMAGES['3.12']).inside('-u 0:0') {
                 sh 'find . -mindepth 1 -delete'
               }
@@ -237,7 +236,7 @@ pipeline {
             // Контрактные тесты k8s (tests/test_k8s_pod_security.py,
             // tests/test_k8s_topology.py) рендерят каждый оверлей, а в
             // python:slim нет kubectl — 79 из них годами тихо пропускались,
-            // и восемь мутаций манифестов прошли ревью #338. На Fedor kubectl
+            // и восемь мутаций манифестов прошли ревью #338. На узле kubectl
             // не установлен, а образ registry.k8s.io/kubectl — distroless, без
             // bash для скрипта. Поэтому статический бинарь берётся из
             // запиненного образа (та же версия, что в образе контроллера для
@@ -263,7 +262,7 @@ pipeline {
             script {
               // Ячейки идут параллельно, каждая в своём каталоге на этом же
               // executor'е. Одна ячейка — это один поток pytest (~1 vCPU) и
-              // ~0.6 ГБ с postgres и nats; на 6 vCPU / 15 ГБ Fedor две
+              // ~0.6 ГБ с postgres и nats; на прежних 6 vCPU / 15 ГБ две
               // помещаются с запасом (замер: ~3.5 ГБ занято, 12 свободно). По
               // очереди не уложиться: одна ячейка здесь идёт ~53 минуты, вдвое
               // дольше, чем на маке, и две подряд пробили бы общий таймаут.
@@ -313,7 +312,7 @@ pipeline {
                             // update-agent.sh убивают группу верификатора, отцепленного
                             // setsid'ом, и ждут, пока она исчезнет (`kill -0 -- -PGID`):
                             // зомби на это отвечают «жив», и скрипт висел до таймаута
-                            // теста. На Fedor: без --init 4 failed за 85 с, с ним 4 passed
+                            // теста. На Linux-узле: без --init 4 failed за 85 с, с ним 4 passed
                             // за 9.5 с. На хосте сенсора их подбирает systemd.
                             docker.image(PYTHON_IMAGES[PY]).inside("--init -u 0:0 --network ${net} ${PIP_CACHE} -v ${src}@tmp/ci-bin/helm:/usr/local/bin/helm:ro") {
                               withEnv([
@@ -382,7 +381,7 @@ pipeline {
             // the same commit produced both a green and a red build.
             //
             // Building on the container's own filesystem avoids the mount entirely.
-            // On gaming-amd64 the workspace is a plain local filesystem and the copy
+            // On linux-amd64 the workspace is a plain local filesystem and the copy
             // is no longer strictly needed; it stays so the stage behaves the same
             // on any node, and it keeps root-owned node_modules out of the
             // workspace.
