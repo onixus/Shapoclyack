@@ -49,6 +49,20 @@ def test_migration_note_is_linked_from_docs_index() -> None:
     assert "(nmap-migration.md)" in (ROOT / "docs/README.md").read_text(encoding="utf-8")
 
 
+def test_corpus_stand_does_not_install_nmap() -> None:
+    """The golden-corpus stand is a product fixture, not a place Nmap comes back."""
+    stand = ROOT / "tests/fixtures/nmap_pulse_corpus/stand"
+    dockerfile = (stand / "Dockerfile.scanner").read_text(encoding="utf-8")
+    assert not re.search(r"apt-get install[^\n]*\bnmap\b", dockerfile)
+    scan = (stand / "scan.sh").read_text(encoding="utf-8")
+    assert "RECORD_PARTS:-pulse" in scan
+    assert "do not re-record" in scan
+    assert "nmap --version" not in scan
+    assert not re.search(r"(?m)^\s*nmap\s", scan)
+    record = (ROOT / "tests/fixtures/nmap_pulse_corpus/record.sh").read_text(encoding="utf-8")
+    assert 'RECORD_PARTS:-pulse}" != "pulse"' in record
+
+
 def test_the_removed_modules_stay_removed() -> None:
     for name in ("scanner/pipeline/nse.py", "scanner/pipeline/pulse_shadow.py", "scripts/compare-pulse-nmap.py"):
         assert not (ROOT / name).exists(), name

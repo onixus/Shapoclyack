@@ -117,7 +117,7 @@ services:
     image: shapo-corpus/ftp
     networks: { stand: { ipv4_address: 172.29.41.42 } }
 
-  # --- The scanner: same bridge, raw sockets, nmap from the distribution ---
+  # --- The scanner: same bridge, raw sockets. Pulse only; Nmap is not installed. ---
   scanner:
     build:
       context: .

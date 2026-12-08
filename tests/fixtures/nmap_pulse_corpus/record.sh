@@ -12,8 +12,9 @@
 #     debian:12-slim bash -c 'apt-get update -qq && apt-get install -y -qq \
 #       curl ca-certificates python3 && /src/install-pulse.sh'
 #
-# RECORD_PARTS=pulse  records only the Pulse side (default: nmap,pulse). That is
-# how pulse/tcp-plugins.json was added (#544) without touching the Nmap fixtures.
+# RECORD_PARTS=pulse is the only supported value. Nmap is not installed on the
+# stand (#548); the committed nmap/*.xml are a frozen reference and are not
+# re-recorded.
 #
 # MIRROR=mirror.gcr.io/library  fetches the pinned images from another registry
 # when Docker Hub is unreachable; the digests in docker-compose.yml still apply.
@@ -59,7 +60,11 @@ compose exec -T scanner bash -c '
   done'
 sleep 10   # mysql and postgres open the port before they are ready to answer
 
-compose exec -T -e RECORD_PARTS="${RECORD_PARTS:-nmap,pulse}" scanner bash /corpus/stand/scan.sh
+if [[ "${RECORD_PARTS:-pulse}" != "pulse" ]]; then
+  echo "RECORD_PARTS=${RECORD_PARTS} is refused: this stand does not install Nmap (#548)." >&2
+  exit 2
+fi
+compose exec -T -e RECORD_PARTS=pulse scanner bash /corpus/stand/scan.sh
 
 # --- what the stand was made of ---
 compose config --format json | python3 -c '
