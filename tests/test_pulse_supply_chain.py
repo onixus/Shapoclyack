@@ -597,7 +597,71 @@ def test_publish_pipeline_archives_pulse_evidence_before_building():
     assert "pulse-release-lib.sh" in script
     assert "command -v gh" not in script
     assert "rust:1.83.0-bookworm@sha256:" in script
+    # The tag's generator writes target/pulse-<crate>.spdx.json from cwd and
+    # ignores CARGO_TARGET_DIR. A read-only mount, or metadata left in the
+    # container's /tmp, makes the cp below fail on every publish.
+    assert '-v "$work/src:/src:ro"' not in script
+    assert "CARGO_TARGET_DIR=/tmp/target" not in script
+    assert "CARGO_TARGET_DIR=/src/target" in script
+    assert 'cat "$work/src/target/metadata.json"' in script
     assert "params.DRY_RUN" not in block
+
+
+def test_sbom_without_cargo_lands_where_the_script_copies_it(tmp_path, monkeypatch):
+    """The no-cargo path must leave the SPDX file in the clone's target/.
+
+    packaging/generate_sbom.sh writes there relative to cwd and ignores
+    CARGO_TARGET_DIR. Metadata left in the container, or a read-only mount of
+    the clone, makes the cp fail and the publish stage red, including DRY_RUN.
+    """
+    work = tmp_path / "work"
+    src = work / "src"
+    (src / "packaging").mkdir(parents=True)
+    (src / "packaging" / "generate_sbom.sh").write_text(
+        "#!/bin/sh\n"
+        "set -eu\n"
+        "mkdir -p target\n"
+        "cargo metadata --locked --format-version 1 > target/metadata.seen\n"
+        "printf '%s\\n' '{\"spdxVersion\":\"SPDX-2.3\"}' > target/pulse-1.6.0.spdx.json\n",
+        encoding="utf-8",
+    )
+    script = (REPO_ROOT / "scripts" / "fetch-pulse-release-evidence.sh").read_text()
+    start = script.index("build_sbom_without_cargo() {")
+    body = script[start:script.index("if command -v cargo >/dev/null 2>&1; then")]
+    driver = tmp_path / "driver.sh"
+    driver.write_text(
+        "#!/bin/bash\n"
+        "set -euo pipefail\n"
+        # The controller has no cargo. Stand in for the rust image: write the\n"
+        # metadata where the cargo stub reads it, and refuse anything else.\n"
+        "docker() {\n"
+        '  [ "$1" = run ] || { echo "unexpected docker $1" >&2; exit 9; }\n'
+        "  mount= target_dir=\n"
+        "  while [ $# -gt 0 ]; do\n"
+        '    case "$1" in\n'
+        '      -v) mount="$2"; shift 2 ;;\n'
+        "      -e) case \"$2\" in CARGO_TARGET_DIR=*) target_dir=\"${2#*=}\" ;; esac; shift 2 ;;\n"
+        "      *) shift ;;\n"
+        "    esac\n"
+        "  done\n"
+        '  [ "$mount" = "$work/src:/src" ] || { echo "clone mounted as $mount, want read-write /src" >&2; exit 9; }\n'
+        '  [ "$target_dir" = /src/target ] || '
+        '{ echo "CARGO_TARGET_DIR=$target_dir, want /src/target" >&2; exit 9; }\n'
+        '  printf \'%s\\n\' \'{"spdxVersion":"SPDX-2.3"}\' > "$work/src/target/metadata.json"\n'
+        "}\n"
+        f"work={work}\n"
+        "RUST_IMAGE=rust:test\n"
+        + body +
+        "build_sbom_without_cargo\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("CARGO_TARGET_DIR", raising=False)
+    proc = subprocess.run(["bash", str(driver)], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr
+    written = (src / "target" / "pulse-1.6.0.spdx.json").read_text(encoding="utf-8")
+    assert "SPDX-2.3" in written
+    seen = (src / "target" / "metadata.seen").read_text(encoding="utf-8")
+    assert "SPDX-2.3" in seen
 
 
 def test_evidence_checksum_parser_accepts_binary_mode_names(tmp_path):

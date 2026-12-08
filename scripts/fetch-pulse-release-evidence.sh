@@ -169,26 +169,29 @@ if [[ ! -f "$work/src/packaging/generate_sbom.sh" ]]; then
   exit 1
 fi
 
-if command -v cargo >/dev/null 2>&1; then
-  (cd "$work/src" && bash packaging/generate_sbom.sh)
-else
+# generate_sbom.sh writes target/pulse-<crate>.spdx.json relative to cwd and
+# does not honour CARGO_TARGET_DIR. Metadata therefore has to land in the
+# clone, and the clone has to be writable: a :ro mount makes the generator
+# fail, and a /tmp/target inside the container is invisible to the cp below.
+build_sbom_without_cargo() {
   command -v docker >/dev/null 2>&1 || {
     echo "cargo is not installed and docker is not available; cannot build the Pulse SBOM" >&2
     exit 2
   }
   echo "==> cargo metadata via ${RUST_IMAGE}"
+  mkdir -p "$work/src/target"
   docker run --rm \
-    -v "$work/src:/src:ro" \
+    -v "$work/src:/src" \
     -w /src \
     -e CARGO_HOME=/tmp/cargo \
-    -e CARGO_TARGET_DIR=/tmp/target \
+    -e CARGO_TARGET_DIR=/src/target \
     "$RUST_IMAGE" \
-    cargo metadata --locked --format-version 1 > "$work/metadata.json"
+    cargo metadata --locked --format-version 1 > "$work/src/target/metadata.json"
   mkdir -p "$work/bin"
   cat > "$work/bin/cargo" <<EOF
 #!/bin/sh
 if [ "\$1" = "metadata" ]; then
-  cat "$work/metadata.json"
+  cat "$work/src/target/metadata.json"
   exit 0
 fi
 echo "only cargo metadata is replayed; this agent has no compiler" >&2
@@ -196,6 +199,12 @@ exit 1
 EOF
   chmod 700 "$work/bin/cargo"
   (cd "$work/src" && PATH="$work/bin:$PATH" bash packaging/generate_sbom.sh)
+}
+
+if command -v cargo >/dev/null 2>&1; then
+  (cd "$work/src" && bash packaging/generate_sbom.sh)
+else
+  build_sbom_without_cargo
 fi
 cp "$work/src"/target/pulse-*.spdx.json "$OUT/pulse-${VERSION}.spdx.json"
 python3 - "$OUT/pulse-${VERSION}.spdx.json" "$VERSION" <<'PY'
