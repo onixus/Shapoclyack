@@ -288,7 +288,7 @@ The screenshot process is documented in [ui.md](ui.md).
 The full CI runs on a **local Jenkins** — `.github/workflows/ci.yml` is kept as
 a manually runnable reference, its automatic triggers removed to save GitHub
 Actions minutes. The macOS stages use the local SCM checkout; the Linux
-`gaming-amd64` stages fetch the selected immutable revision from GitHub. Push
+`linux-amd64` stages fetch the selected immutable revision from GitHub. Push
 that revision before running those stages. Confirm the Jenkinsfile revision
 and every stage checkout SHA when using a build as acceptance evidence.
 
@@ -329,13 +329,13 @@ What still differs, on purpose:
 
 | | Jenkins | `ci.yml` |
 |---|---|---|
-| Python matrix | parallel, one checkout on `gaming-amd64`, run as the agent's account | parallel `strategy.matrix` |
+| Python matrix | parallel, one checkout on `linux-amd64`, run as the agent's account | parallel `strategy.matrix` |
 | Image build | native `linux/arm64`, daemon cache | `docker/build-push-action`, `type=gha` cache |
 | Load test | `tests/load/run.sh` from the Jenkinsfile | `.github/actions/synthetic-load-test` |
 | `SSH deploy (live sshd)` | present | **absent** — no ported equivalent |
 | DAST (ZAP) | `scripts/ci-dast.sh` against the API image built in the same job, on an internal network | the same script, in the image job |
 | web-next build directory | copied off the VirtioFS workspace | built in place |
-| Where checks run | checkout to web gate on `gaming-amd64` (Fedora VM), image stages on the Mac | GitHub runners |
+| Where checks run | checkout to web gate on `linux-amd64` (Arch node 192.168.68.127), image stages on the Mac | GitHub runners |
 
 So the stage lists are close but not identical: compare them before treating a
 run of one as a run of the other.
@@ -406,14 +406,14 @@ workspace, which is already per job. This is the same class as the shared image
 tag: one resource, many jobs. Before adding any named volume, ask what happens
 when two branches build at once.
 
-**Checkout, lint, SAST, tests and the web gate run on `gaming-amd64`**, the
-Fedora VM, not on the Mac controller, where two 26-minute pytest cells shared
+**Checkout, lint, SAST, tests and the web gate run on `linux-amd64`**, the
+Arch node at 192.168.68.127, not on the Mac controller, where two 26-minute pytest cells shared
 the Docker VM and VirtioFS with every other build and branches queued for an
 executor before their first stage. The job's SCM path is the Mac working copy,
 which does not exist on Linux, so those stages skip the implicit checkout and
 check out the same revision from GitHub (`scm.branches` and `scm.extensions`
 carry it): **a commit has to be pushed** before its build can get past
-`Checkout from GitHub`. The VM is up only while the Windows host is. The
+`Checkout from GitHub`. The node is exclusive. The
 `Linux node` stage gives it 10 minutes and then fails the build; nothing falls
 back to the Mac, because a green build that skipped the tests is worse than a
 red one. kubectl is not installed there: the Tests stage copies it out of a
@@ -427,7 +427,7 @@ passed. What it is *not*: the source repository (`git fsck` clean) and not pack
 size — it recurred at 154 objects with `depth 1` in effect. Twelve controlled
 attempts across host and container, bind-mounted and container filesystem,
 parallel and serial, produced no failure at all, so **the cause is still
-unidentified**. The matrix became a sequential loop then. On `gaming-amd64`
+unidentified**. The matrix became a sequential loop then. On `linux-amd64`
 there is still one clone; each cell gets its own directory (`<workspace>@py3.x`)
 filled with `git archive` of it, because the cells share nothing else and
 `.coverage` lives in pytest's working directory.
