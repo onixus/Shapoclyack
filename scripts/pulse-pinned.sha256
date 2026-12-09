@@ -17,8 +17,10 @@
 # before printing anything, and prints the lines to paste here. It refuses a
 # release with no signature unless PULSE_PIN_ALLOW_UNSIGNED=1.
 #
-# The v1.4.0 lines below were taken from a signed release: pulse-pin.sh
-# verified GenDec's cosign signature over checksums.txt before printing them.
+# The v1.6.1 lines below were taken from a signed release: pulse-pin.sh
+# verified GenDec's cosign signature over checksums.txt before printing them
+# (identity release.yml@refs/tags/v1.6.1). v1.6.1 is a version-string and
+# NOTICE bump over v1.6.0; the scan report schema does not change.
 # (v1.1.0 and older predate signing and need PULSE_PIN_ALLOW_UNSIGNED=1.)
 #
 # tests/test_pulse_supply_chain.py fails if this file and the PULSE_VERSION
@@ -26,7 +28,7 @@
 # .github/workflows/docker-publish.yml drift apart (docs/release-contract.md).
 #
 # Format: <version> <platform> <sha256>   (# and blank lines ignored)
-v1.6.0  linux-amd64   804c54a3e75b105ec19e807efca1756fb0dfd904918085211d2c4ae39f8c92f7
-v1.6.0  linux-arm64   9183d2851510ec77c0b3efea50a46cd4ec24e05742e482358100573bf26a4c97
-v1.6.0  darwin-amd64  05485c5731fc5393c5a3e4ec69bca31428f3347d7f2d225b7f4eafa94c241bf3
-v1.6.0  darwin-arm64  2f9630d9ad9e0eb1378d9a27b460ee8893a4c03a0ecff327ba55ea8ba6a7caa5
+v1.6.1  linux-amd64   869e7352c153a18daa9cde882ebf056b5c63199809a6bf1ecfe28417f7678eca
+v1.6.1  linux-arm64   c9911729106c6da26562c5a8a8be7eabf47ab707824e4eff9e7dd9ec0010c4fd
+v1.6.1  darwin-amd64  27ec3fb184f5e7912e3b3ed0225a8235b9c8ed16ae3d944afecdecff9161adde
+v1.6.1  darwin-arm64  4a1019a0b5d38a2b76ffd2cd0139d8d2e2c0562522960cd1b4c9181893e725c9

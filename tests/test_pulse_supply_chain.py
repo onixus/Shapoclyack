@@ -596,7 +596,7 @@ def test_publish_pipeline_archives_pulse_evidence_before_building():
     assert "third-party-licenses" in script
     assert "pulse-release-lib.sh" in script
     assert "command -v gh" not in script
-    assert "rust:1.83.0-bookworm@sha256:" in script
+    assert "rust:1.98.1-bookworm@sha256:93ce27a88655056a51dbdd8f5f2d7ddc071c7b0070fb288a37b5a285fc83971e" in script
     # The tag's generator writes target/pulse-<crate>.spdx.json from cwd and
     # ignores CARGO_TARGET_DIR. A read-only mount, or metadata left in the
     # container's /tmp, makes the cp below fail on every publish.

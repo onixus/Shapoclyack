@@ -11,6 +11,7 @@ policy, and customer-side verification. It does not repeat what other pages own:
 |---|---|
 | Which release lines are supported, and how to report a vulnerability | [Security policy](../.github/SECURITY.md) |
 | What changed in a release | [CHANGELOG.md](../CHANGELOG.md) |
+| Preparing and publishing `0.52-1209` | [Release notes and checklist](releases/0.52-1209.md) |
 | Preparing and publishing `0.51-1129` | [Release notes and checklist](releases/0.51-1129.md) |
 | Preparing and publishing `0.50-1124` | [Release notes and checklist](releases/0.50-1124.md) |
 | Preparing and publishing `0.49-1111-rc1` | [Release notes and checklist](releases/0.49-1111-rc1.md) |
@@ -83,6 +84,7 @@ the build when they disagree or the version has no pin.
 | `shapoclyack-0.49-1111-rc1` (candidate) | `v1.5.0` | against the pinned digest, and the image records it |
 | `shapoclyack-0.50-1124` | `v1.5.0` | against the pinned digest, and the image records it |
 | `shapoclyack-0.51-1129` | `v1.6.0` | against the pinned digest; signature verified by `pulse-pin.sh` on tag `v1.6.0`. Default scans pick up `pulse.scan.v3`, distro revision and coverage verdicts only — not `--dns-aaaa`, `--san-targets`, `--vhosts` or `--discover-names` |
+| `shapoclyack-0.52-1209` | `v1.6.1` | against the pinned digest; signature verified by `pulse-pin.sh` on tag `v1.6.1`. GenDec `v1.6.0...v1.6.1` is a version-string and NOTICE bump, so findings must not move and the report stays `pulse.scan.v3` |
 
 A support window for a release line ([SECURITY.md](../.github/SECURITY.md#supported-versions))
 covers its Pulse the same way it covers everything else in its images.
@@ -128,7 +130,7 @@ tag, never any other way:
    image. GenDec's release workflow does not upload an SBOM; the script
    refuses to invent one if the generator is absent. Downloads use curl
    (`scripts/pulse-release-lib.sh`), not the `gh` CLI. If the agent has no
-   `cargo`, `cargo metadata --locked` runs in the pinned `rust:1.83.0-bookworm`
+   `cargo`, `cargo metadata --locked` runs in the pinned `rust:1.98.1-bookworm`
    image and the tag's generator only turns that JSON into SPDX. The checksum file must
    agree with `scripts/pulse-pinned.sha256` for every platform pinned at that
    version, and the notice is taken only from a tarball whose digest matches

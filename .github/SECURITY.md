@@ -7,16 +7,16 @@ fix is being prepared. Older release lines are not maintained indefinitely.
 
 | Version | Support status |
 |---|---|
-| `0.51-1129` / current `0.51` line | Supported |
-| `0.50-1124` / `0.50` line | Security fixes only; upgrade recommended |
-| `0.49-1111-rc1` (candidate, superseded), `0.48` and older | Unsupported |
+| `0.52-1209` / current `0.52` line | Supported |
+| `0.51-1129` / `0.51` line | Security fixes only; upgrade recommended |
+| `0.50-1124` and older, including the superseded `0.49-1111-rc1` candidate | Unsupported |
 
 Use immutable release tags in production. Do not depend on `latest`.
 
 ```bash
-docker pull ghcr.io/onixus/shapoclyack-aio:shapoclyack-0.51-1129
-docker pull ghcr.io/onixus/shapoclyack-scanner:shapoclyack-0.51-1129
-docker pull ghcr.io/onixus/shapoclyack-api:shapoclyack-0.51-1129
+docker pull ghcr.io/onixus/shapoclyack-aio:shapoclyack-0.52-1209
+docker pull ghcr.io/onixus/shapoclyack-scanner:shapoclyack-0.52-1209
+docker pull ghcr.io/onixus/shapoclyack-api:shapoclyack-0.52-1209
 ```
 
 The current release is listed on the repository

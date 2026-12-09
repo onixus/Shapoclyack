@@ -4,12 +4,24 @@ All notable changes to Shapoclyack are documented in this file.
 
 ## Unreleased
 
+## [0.52-1209] — 2026-12-09
+
+Stable release cut from `main` at `0132a9ce` (after PR #705). It succeeds
+`shapoclyack-0.51-1129`. No new database migration: the head stays
+`0108_product_licenses`. Pulse moves from signed `v1.6.0` to signed
+`v1.6.1`. Plain-language notes:
+[docs/releases/0.52-1209.md](docs/releases/0.52-1209.md). Image digest pins stay
+on `0.51-1129` until `shapoclyack-publish` records this tag's indexes.
+
 ### Security
 
 - Scanner, API, all-in-one and screenshot-worker images upgrade `libc6` and
   `libc-bin` to `2.41-12+deb13u5` (CVE-2026-8674 and the rest of that Debian
   batch). dnsx, naabu and nuclei are rebuilt on Go 1.26.11 (CVE-2026-97054),
   and nuclei pins `go.opentelemetry.io/otel/trace` v1.47.0 (CVE-2026-128085).
+  Scanner and all-in-one also upgrade `libssl3t64`, `openssl` and
+  `openssl-provider-legacy` to at least `3.5.10-1~deb13u1` (CVE-2026-107494,
+  CVE-2026-124709). The API image upgrades `libssl3t64` the same way.
 - `fpdf2` 2.8.7 → 2.8.8 (CVE-2026-114610, CVE-2026-114609). `PyJWT` 2.14.0 →
   2.15.0 (PYSEC-2026-4141 / CVE-2026-101918, PYSEC-2026-4183 / CVE-2026-102275).
   OpenTelemetry API, SDK and OTLP HTTP exporter 1.31.1 → 1.45.2, FastAPI
@@ -30,6 +42,43 @@ All notable changes to Shapoclyack are documented in this file.
   the commit from `.shapoclyack-plugins.json` into that source (the refusal
   names the id). An empty source list is unchanged, and a saved unpinned row
   still validates. Do not set the opt-in on a sensor to restore the plugins.
+- The console no longer allows inline scripts in its content-security policy.
+- The screenshot worker confines browser egress: loopback is not a proxy
+  bypass unless Playwright is told `<-loopback>`, and Azure IMDS and site-local
+  addresses are refused.
+
+### Changed
+
+- Pulse evidence no longer asks Cargo 1.83 for the SBOM. That compiler cannot
+  parse `edition2024` (`cpufeatures` 0.3.0), so publish #36 died in Pulse
+  evidence before any image build. The pinned image is
+  `rust:1.98.1-bookworm`, the toolchain GenDec `release.yml` uses for
+  `v1.6.1`.
+- Pulse is bumped from `v1.6.0` to `v1.6.1` in `scripts/install-pulse.sh`, both
+  Dockerfiles, `Jenkinsfile.publish`, `.github/workflows/docker-publish.yml`
+  and `scripts/pulse-pinned.sha256`. `pulse-pin.sh` verified GenDec's cosign
+  signature over `checksums.txt` against `release.yml` on tag `v1.6.1`.
+  GenDec `v1.6.0...v1.6.1` changes the package version string and ships a
+  NOTICE; it does not change probe behaviour. Findings must not move because
+  of the new binary, and the report schema stays `pulse.scan.v3`. Roll back
+  the whole release, not this scanner mixed with the 1.6.0 binary.
+- An L2 neighbour sweep that would overflow `gc_thresh3` still runs, but the
+  run diff now says discovery is incomplete. An unreadable limit is recorded
+  and does not hide a later skip. Raise the limit with
+  `scripts/neigh-table-limits.sh` before treating `alive_hosts` as complete.
+- The console uses the vendored `@onixus/apex-tokens` palette. Light theme and
+  print no longer inherit the dark channels, and severity badges sit on opaque
+  plates so contrast stays at 4.5:1.
+- Russian compliance controls are split to PCI DSS depth. A report shows the
+  parent regulator point, not a catalogue key such as `ЗИС.3-протокол`, and
+  status labels come from the API.
+- Operator evidence reads stay inside the requested tenant. A named tenant
+  with no device returns 404. Advisory version order is taken from the card
+  purl, not a missing field.
+- A publish run archives Pulse evidence (`checksums.txt`, its cosign bundle,
+  release notes, an SPDX SBOM and `pulse-notice.txt`) without putting the
+  GenDec binary or source in the archive. The golden corpus stand no longer
+  installs Nmap.
 
 ## [0.51-1129] — 2026-11-29
 

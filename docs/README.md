@@ -92,7 +92,8 @@ docs/
 │   ├── 0.48-1021.md
 │   ├── 0.49-1111-rc1.md
 │   ├── 0.50-1124.md
-│   └── 0.51-1129.md
+│   ├── 0.51-1129.md
+│   └── 0.52-1209.md
 └── adr/
 
 ```
@@ -174,15 +175,25 @@ Documentation is part of the feature definition. A behavior change is incomplete
 
 ## Version scope
 
-This documentation index was reconciled with `main @ 3ea6ea99` (after #696)
-on **2026-11-29**. The published release tag is `shapoclyack-0.51-1129`
-at `9c6879f7`. The stable release cut from this line,
-[shapoclyack-0.51-1129](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129),
-is the latest published release; see its
-[release notes](releases/0.51-1129.md). It succeeds
-[`shapoclyack-0.50-1124`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.50-1124)
-(2026-11-24, [notes](releases/0.50-1124.md)). Use the tagged documentation and
+This documentation index was reconciled with `main @ 0132a9ce` (after #705)
+on **2026-12-09**. The stable release cut from this line is
+[shapoclyack-0.52-1209](docs/releases/0.52-1209.md). Its images are not
+published yet; the latest published release remains
+[shapoclyack-0.51-1129](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129)
+until `shapoclyack-publish` records the new indexes. It succeeds
+[`shapoclyack-0.51-1129`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129)
+(2026-11-29, [notes](releases/0.51-1129.md)). Use the tagged documentation and
 [CHANGELOG.md](../CHANGELOG.md) for a release's contract.
+
+### Additions in `shapoclyack-0.52-1209` (2026-12-09)
+
+| Area | Guide and delivered scope |
+| ----- | ----- |
+| Release baseline | [Release notes](releases/0.52-1209.md): API/sensor package `0.52-1209`, Pulse signed `v1.6.1` (version-string and NOTICE bump over `v1.6.0`; findings must not move), DB head still `0108_product_licenses` (no new migrations). Image pins stay on `0.51-1129` until this tag is published |
+| Image CVEs | Scanner, API and all-in-one upgrade glibc and OpenSSL; Go tools are rebuilt on 1.26.11 |
+| Plugin pins | A Pulse plugin source must name a full commit. A branch or tag without `commit` loads no plugins |
+| Discovery completeness | An L2 neighbour-table overflow is visible in the run diff; it no longer looks like a complete host list |
+| Console | Vendored APEX tokens; light theme and print no longer inherit dark channels |
 
 ### Additions in `shapoclyack-0.51-1129` (2026-11-29)
 
