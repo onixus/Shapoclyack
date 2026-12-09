@@ -12,7 +12,7 @@ Findings stay attached to a persistent asset, not a transient IP. A closed ticke
 
 **[Install](#choose-an-installation)** · **[For CISO](#for-a-ciso)** · **[For engineers](#for-a-security-engineer)** · **[Wiki (RU)](docs/wiki/README.md)** · **[Docs](docs/README.md)** · **[Русская версия](README.ru.md)** · **[Changelog](CHANGELOG.md)** · **[Roadmap](ROADMAP.md)**
 
-> These pages describe `main` (`3ea6ea99`, after PR #696). The latest stable release is [`shapoclyack-0.51-1129`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129) (2026-11-29): signed Pulse `v1.6.0`, database head `0108_product_licenses`, no new migrations since `0.50-1124`. Read the [release notes](docs/releases/0.51-1129.md) and [version scope](docs/README.md#version-scope) before applying this tree to a tagged install.
+> These pages describe `main` (`0132a9ce`, after PR #705). The release being prepared is [`shapoclyack-0.52-1209`](docs/releases/0.52-1209.md) (2026-12-09): Pulse stays signed `v1.6.0`, database head `0108_product_licenses`, no new migrations since `0.51-1129`. Its images are not published yet. The latest published install remains [`shapoclyack-0.51-1129`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129). Read the [release notes](docs/releases/0.52-1209.md) before treating this tree as that install.
 
 ## Choose an installation
 
@@ -106,7 +106,7 @@ python3 scripts/fetch-bdu-threats.py
 sudo ./scripts/neigh-table-limits.sh
 ```
 
-## What ships in 0.51-1129
+## What ships in 0.52-1209
 
 | Image | Contents |
 |---|---|
@@ -116,14 +116,14 @@ sudo ./scripts/neigh-table-limits.sh
 
 All three are published for `linux/amd64` and `linux/arm64`. They contain signed Pulse `v1.6.0` and no Nmap binaries or NSE data. A profile that names the Nmap backend or `nmap_timing` is rejected at load. The last release with an `-nmap` image tag is `0.47-1009-rc1`. Details: [Migrating off Nmap](docs/nmap-migration.md).
 
-`shapoclyack-screenshot-worker` is a fourth image, same tag, no `:latest`. It is **not** in the default install. Leave screenshots off until you enable the module and set `SCREENSHOT_WORKER_URL`. See the [release notes](docs/releases/0.51-1129.md).
+`shapoclyack-screenshot-worker` is a fourth image, same tag, no `:latest`. It is **not** in the default install. Leave screenshots off until you enable the module and set `SCREENSHOT_WORKER_URL`. See the [release notes](docs/releases/0.52-1209.md).
 
-Index digests for `0.51-1129` live in those notes. Installer defaults are pinned; Pulse `v1.6.0` checksums are in `scripts/pulse-pinned.sha256`. Artifact checks: [release contract](docs/release-contract.md). Previous stable release: [0.50-1124](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.50-1124) ([notes](docs/releases/0.50-1124.md)). History: [CHANGELOG](CHANGELOG.md).
+Index digests for `0.52-1209` are not recorded yet. Until `shapoclyack-publish` writes them, installer and manifest pins stay on [0.51-1129](docs/releases/0.51-1129.md). Pulse `v1.6.0` checksums are in `scripts/pulse-pinned.sha256`. Artifact checks: [release contract](docs/release-contract.md). Previous published release: [0.51-1129](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129) ([notes](docs/releases/0.51-1129.md)). History: [CHANGELOG](CHANGELOG.md).
 
-Two limits from the 0.51 notes, so they are not planned as facts:
+Two limits carried from 0.51, so they are not planned as facts:
 
 - "10 000 hosts/hour" is a model, not a measured fleet result.
-- Do not mix a 0.51 scanner with Pulse `v1.5.0`, or 0.50 images with the 1.6 binary. Roll back the release as a set.
+- Pulse did not change in 0.52. Do not mix a 0.52 scanner with an older Pulse, or 0.51 images with a different binary. Roll back the release as a set.
 
 ## Repository layout
 

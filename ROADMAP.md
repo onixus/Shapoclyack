@@ -13,8 +13,10 @@ deployment was accepted.
 
 ## Delivery snapshot
 
-Checked **2026-12-04**. Published baseline: [shapoclyack-0.51-1129](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129)
-(2026-11-29, `30241a78`). Later source changes belong in `## Unreleased`.
+Checked **2026-12-09**. Release being prepared: [shapoclyack-0.52-1209](docs/releases/0.52-1209.md)
+(cut from `0132a9ce`). Its images are not published. The published install
+baseline remains [shapoclyack-0.51-1129](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129)
+until those indexes are recorded. Later source changes belong in `## Unreleased`.
 
 This pass confirmed GitHub issue state. It did not re-audit code, rerun CI,
 or accept a deployment. The last code-level enterprise reconciliation named
