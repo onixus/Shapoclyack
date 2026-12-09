@@ -288,7 +288,7 @@ Release** (not a vendored Rust tree). Canonical pipeline:
 
 ```dockerfile
 # stage pulse-bin downloads:
-#   pulse-v1.6.0-linux-amd64.tar.gz from onixus/GenDec releases
+#   pulse-v1.6.1-linux-amd64.tar.gz from onixus/GenDec releases
 # /out/bin/pulse + /out/share/shapoclyack/pulse-install.txt, one COPY per
 # directory; with INSTALL_PULSE=0 both are empty and nothing is copied:
 COPY --from=pulse-bin /out/bin/ /usr/local/bin/
@@ -298,7 +298,7 @@ COPY --from=pulse-bin /out/share/ /usr/local/share/
 
 | Arg / secret | Default | Meaning |
 |--------------|---------|---------|
-| `PULSE_VERSION` | `v1.6.0` | GenDec release tag |
+| `PULSE_VERSION` | `v1.6.1` | GenDec release tag |
 | `PULSE_GITHUB_REPO` | `onixus/GenDec` | release owner/repo |
 | BuildKit secret `github_token` | — | PAT for **private** GenDec releases (`GENDEC_READ_TOKEN` in CI) |
 | `INSTALL_PULSE` | `1` | set `0` to build without Pulse — and without a token for the private GenDec repo |

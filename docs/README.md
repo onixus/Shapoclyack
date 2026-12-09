@@ -189,7 +189,7 @@ until `shapoclyack-publish` records the new indexes. It succeeds
 
 | Area | Guide and delivered scope |
 | ----- | ----- |
-| Release baseline | [Release notes](releases/0.52-1209.md): API/sensor package `0.52-1209`, Pulse still signed `v1.6.0`, DB head still `0108_product_licenses` (no new migrations). Image pins stay on `0.51-1129` until this tag is published |
+| Release baseline | [Release notes](releases/0.52-1209.md): API/sensor package `0.52-1209`, Pulse signed `v1.6.1` (version-string and NOTICE bump over `v1.6.0`; findings must not move), DB head still `0108_product_licenses` (no new migrations). Image pins stay on `0.51-1129` until this tag is published |
 | Image CVEs | Scanner, API and all-in-one upgrade glibc and OpenSSL; Go tools are rebuilt on 1.26.11 |
 | Plugin pins | A Pulse plugin source must name a full commit. A branch or tag without `commit` loads no plugins |
 | Discovery completeness | An L2 neighbour-table overflow is visible in the run diff; it no longer looks like a complete host list |

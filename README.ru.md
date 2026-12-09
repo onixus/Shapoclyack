@@ -6,14 +6,14 @@ Self-hosted платформа обнаружения внешней повер�
 
 Находка привязана к устойчивому активу, а не к временному IP. Закрытый тикет не доказывает исправление: повторно смотрят детекторы, которые нашли проблему. Область сканирования явная и fail-closed. Свежая установка не сканирует, пока администратор тенанта её не утвердит.
 
-> Страницы описывают `main` (`0132a9ce`, после PR #705). Готовится [`shapoclyack-0.52-1209`](docs/releases/0.52-1209.md) от 2026-12-09: Pulse остаётся подписанным `v1.6.0`, голова схемы `0108_product_licenses`, новых миграций с `0.51-1129` нет. Образы этого тега ещё не опубликованы. Последняя опубликованная установка — [`shapoclyack-0.51-1129`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129). Перед установкой читайте [заметки к релизу](docs/releases/0.52-1209.md).
+> Страницы описывают `main` (`0132a9ce`, после PR #705). Готовится [`shapoclyack-0.52-1209`](docs/releases/0.52-1209.md) от 2026-12-09: Pulse переходит на подписанный `v1.6.1` (bump версии и NOTICE относительно `v1.6.0`; находки из-за бинарника не должны поехать), голова схемы `0108_product_licenses`, новых миграций с `0.51-1129` нет. Образы этого тега ещё не опубликованы. Последняя опубликованная установка — [`shapoclyack-0.51-1129`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129) с Pulse `v1.6.0`. Перед установкой читайте [заметки к релизу](docs/releases/0.52-1209.md).
 
 ## Выберите установку
 
 | Задача | Куда идти | Что уже должно быть |
 |---|---|---|
 | Один Linux-сервер, без сборки | [Установка на сервер](docs/server-install.ru.md) | Linux amd64/arm64, Python 3.9+, Docker Engine, Compose v2, HTTPS reverse proxy |
-| Локальный стенд со сборкой | [Getting started](docs/getting-started.md) | Docker, kind, kubectl, OpenSSL, от 4 ГБ свободной RAM, доступ к релизам Pulse `v1.6.0` |
+| Локальный стенд со сборкой | [Getting started](docs/getting-started.md) | Docker, kind, kubectl, OpenSSL, от 4 ГБ свободной RAM, доступ к релизам Pulse `v1.6.1` |
 | Кластер | [Kubernetes](k8s/README.md), [Helm](docs/helm.md) | Кластер, registry, секреты и хранилище выбранного профиля |
 
 Сканируйте только разрешённую инфраструктуру.
@@ -108,11 +108,11 @@ sudo ./scripts/neigh-table-limits.sh
 | `ghcr.io/onixus/shapoclyack-api` | API и Web UI |
 | `ghcr.io/onixus/shapoclyack-scanner` | Сканер и среда сенсора (`python -m agent`) |
 
-Все три публикуются для `linux/amd64` и `linux/arm64`. Внутри — подписанный Pulse `v1.6.0`, бинарников Nmap и скриптов NSE нет. Профиль с бэкендом Nmap или `nmap_timing` отклоняется при загрузке. Последний релиз с тегом `-nmap` — `0.47-1009-rc1`. Подробности: [отказ от Nmap](docs/nmap-migration.md).
+Все три публикуются для `linux/amd64` и `linux/arm64`. В образах этого дерева — подписанный Pulse `v1.6.1`, бинарников Nmap и скриптов NSE нет. Опубликованные образы `0.51-1129` по-прежнему несут `v1.6.0`. Профиль с бэкендом Nmap или `nmap_timing` отклоняется при загрузке. Последний релиз с тегом `-nmap` — `0.47-1009-rc1`. Подробности: [отказ от Nmap](docs/nmap-migration.md).
 
 `shapoclyack-screenshot-worker` — четвёртый образ, тот же тег, без `:latest`. В установку по умолчанию он **не входит**. Снимки страниц оставляйте выключенными, пока модуль явно не включён и не задан `SCREENSHOT_WORKER_URL`. См. [заметки к релизу](docs/releases/0.52-1209.md).
 
-Дайджестов `0.52-1209` ещё нет. Пока `shapoclyack-publish` их не запишет, пины установщика и манифестов остаются на [0.51-1129](docs/releases/0.51-1129.md). Контрольные суммы Pulse `v1.6.0` лежат в `scripts/pulse-pinned.sha256`. Проверка артефактов: [контракт релиза](docs/release-contract.md). Предыдущий опубликованный релиз: [0.51-1129](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129) ([заметки](docs/releases/0.51-1129.md)). История: [CHANGELOG](CHANGELOG.md).
+Дайджестов `0.52-1209` ещё нет. Пока `shapoclyack-publish` их не запишет, пины установщика и манифестов остаются на [0.51-1129](docs/releases/0.51-1129.md). Контрольные суммы Pulse `v1.6.1` лежат в `scripts/pulse-pinned.sha256`. Проверка артефактов: [контракт релиза](docs/release-contract.md). Предыдущий опубликованный релиз: [0.51-1129](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129) ([заметки](docs/releases/0.51-1129.md)). История: [CHANGELOG](CHANGELOG.md).
 
 Два ограничения из заметок 0.51, чтобы их не планировали как факт:
 

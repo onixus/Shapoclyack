@@ -84,7 +84,7 @@ the build when they disagree or the version has no pin.
 | `shapoclyack-0.49-1111-rc1` (candidate) | `v1.5.0` | against the pinned digest, and the image records it |
 | `shapoclyack-0.50-1124` | `v1.5.0` | against the pinned digest, and the image records it |
 | `shapoclyack-0.51-1129` | `v1.6.0` | against the pinned digest; signature verified by `pulse-pin.sh` on tag `v1.6.0`. Default scans pick up `pulse.scan.v3`, distro revision and coverage verdicts only — not `--dns-aaaa`, `--san-targets`, `--vhosts` or `--discover-names` |
-| `shapoclyack-0.52-1209` | `v1.6.0` | the same pin as `0.51-1129`. Findings do not move because of a new Pulse binary |
+| `shapoclyack-0.52-1209` | `v1.6.1` | against the pinned digest; signature verified by `pulse-pin.sh` on tag `v1.6.1`. GenDec `v1.6.0...v1.6.1` is a version-string and NOTICE bump, so findings must not move and the report stays `pulse.scan.v3` |
 
 A support window for a release line ([SECURITY.md](../.github/SECURITY.md#supported-versions))
 covers its Pulse the same way it covers everything else in its images.

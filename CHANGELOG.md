@@ -8,7 +8,8 @@ All notable changes to Shapoclyack are documented in this file.
 
 Stable release cut from `main` at `0132a9ce` (after PR #705). It succeeds
 `shapoclyack-0.51-1129`. No new database migration: the head stays
-`0108_product_licenses`. Pulse stays signed `v1.6.0`. Plain-language notes:
+`0108_product_licenses`. Pulse moves from signed `v1.6.0` to signed
+`v1.6.1`. Plain-language notes:
 [docs/releases/0.52-1209.md](docs/releases/0.52-1209.md). Image digest pins stay
 on `0.51-1129` until `shapoclyack-publish` records this tag's indexes.
 
@@ -48,6 +49,14 @@ on `0.51-1129` until `shapoclyack-publish` records this tag's indexes.
 
 ### Changed
 
+- Pulse is bumped from `v1.6.0` to `v1.6.1` in `scripts/install-pulse.sh`, both
+  Dockerfiles, `Jenkinsfile.publish`, `.github/workflows/docker-publish.yml`
+  and `scripts/pulse-pinned.sha256`. `pulse-pin.sh` verified GenDec's cosign
+  signature over `checksums.txt` against `release.yml` on tag `v1.6.1`.
+  GenDec `v1.6.0...v1.6.1` changes the package version string and ships a
+  NOTICE; it does not change probe behaviour. Findings must not move because
+  of the new binary, and the report schema stays `pulse.scan.v3`. Roll back
+  the whole release, not this scanner mixed with the 1.6.0 binary.
 - An L2 neighbour sweep that would overflow `gc_thresh3` still runs, but the
   run diff now says discovery is incomplete. An unreadable limit is recorded
   and does not hide a later skip. Raise the limit with
