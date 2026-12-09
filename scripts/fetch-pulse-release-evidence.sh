@@ -24,9 +24,11 @@
 # instead of it.
 set -euo pipefail
 
-# Index digest of library/rust:1.83.0-bookworm. GenDec v1.6.0 is edition 2021;
-# bump this when a Pulse tag needs a newer compiler than this image.
-RUST_IMAGE='rust:1.83.0-bookworm@sha256:a45bf1f5d9af0a23b26703b3500d70af1abff7f984a7abef5a104b42c02a292b'
+# Index digest of library/rust:1.98.1-bookworm, the toolchain GenDec release.yml
+# uses for v1.6.1. Cargo 1.83 cannot parse edition2024 (cpufeatures 0.3.0),
+# so a publish that still pinned 1.83 died in Pulse evidence before any image
+# build. Bump this when a Pulse tag needs a newer compiler than this image.
+RUST_IMAGE='rust:1.98.1-bookworm@sha256:93ce27a88655056a51dbdd8f5f2d7ddc071c7b0070fb288a37b5a285fc83971e'
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=scripts/pulse-release-lib.sh

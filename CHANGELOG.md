@@ -49,6 +49,11 @@ on `0.51-1129` until `shapoclyack-publish` records this tag's indexes.
 
 ### Changed
 
+- Pulse evidence no longer asks Cargo 1.83 for the SBOM. That compiler cannot
+  parse `edition2024` (`cpufeatures` 0.3.0), so publish #36 died in Pulse
+  evidence before any image build. The pinned image is
+  `rust:1.98.1-bookworm`, the toolchain GenDec `release.yml` uses for
+  `v1.6.1`.
 - Pulse is bumped from `v1.6.0` to `v1.6.1` in `scripts/install-pulse.sh`, both
   Dockerfiles, `Jenkinsfile.publish`, `.github/workflows/docker-publish.yml`
   and `scripts/pulse-pinned.sha256`. `pulse-pin.sh` verified GenDec's cosign

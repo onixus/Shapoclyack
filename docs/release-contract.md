@@ -130,7 +130,7 @@ tag, never any other way:
    image. GenDec's release workflow does not upload an SBOM; the script
    refuses to invent one if the generator is absent. Downloads use curl
    (`scripts/pulse-release-lib.sh`), not the `gh` CLI. If the agent has no
-   `cargo`, `cargo metadata --locked` runs in the pinned `rust:1.83.0-bookworm`
+   `cargo`, `cargo metadata --locked` runs in the pinned `rust:1.98.1-bookworm`
    image and the tag's generator only turns that JSON into SPDX. The checksum file must
    agree with `scripts/pulse-pinned.sha256` for every platform pinned at that
    version, and the notice is taken only from a tarball whose digest matches
