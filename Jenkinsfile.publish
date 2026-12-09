@@ -93,7 +93,9 @@ def SCREENSHOT_WORKER = [
 ]
 
 pipeline {
-  agent any
+  // Arch (linux-amd64) is exclusive, so `agent any` never lands there and the
+  // controller emulates amd64. Next.js/Turbopack then dies with qemu signal 11.
+  agent { label 'linux && amd64 && docker && !gaming' }
 
   parameters {
     string(
