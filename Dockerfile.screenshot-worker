@@ -86,7 +86,15 @@ COPY requirements-screenshot-worker.lock /app/requirements-screenshot-worker.loc
 RUN set -eux; \
     pip install --no-cache-dir --require-hashes --only-binary=:all: -r /app/requirements-screenshot-worker.lock; \
     mkdir -p /opt/playwright; \
-    python -m playwright install chromium; \
+    ok=0; \
+    for attempt in 1 2 3 4 5; do \
+      if PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=300000 python -m playwright install chromium; then \
+        ok=1; break; \
+      fi; \
+      echo "playwright install chromium failed (attempt $${attempt}/5); retrying" >&2; \
+      sleep $$((attempt * 20)); \
+    done; \
+    test "$$ok" = 1; \
     python -m pip uninstall --yes pip; \
     python -c "import ensurepip, pathlib, shutil; shutil.rmtree(pathlib.Path(ensurepip.__file__).parent)"; \
     python -c "import importlib.util; assert importlib.util.find_spec('pip') is None"
