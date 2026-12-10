@@ -176,7 +176,7 @@ pipeline {
             env.CHECKOUT_REF = source
             env.CHECKOUT_REFSPEC = '+refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*'
           } else {
-            env.CHECKOUT_REF = "refs/tags/${tag}"
+            env.CHECKOUT_REF = "refs/tags/${params.TAG}"
             env.CHECKOUT_REFSPEC = '+refs/tags/*:refs/tags/*'
           }
         }
