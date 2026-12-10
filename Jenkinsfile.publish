@@ -118,6 +118,11 @@ pipeline {
       defaultValue: '',
       description: 'Собрать только эти образы, через запятую (scanner, api, aio, screenshot-worker). Пусто — scanner, api и aio. screenshot-worker в пустой список не входит и никогда не получает :latest.'
     )
+    string(
+      name: 'SOURCE_REF',
+      defaultValue: '',
+      description: 'Пусто — собрать содержимое TAG. Иначе git-ref (refs/heads/…) вместо тега: для починки сборки, которая не меняет уже опубликованные образы. Теги образа всё равно TAG.'
+    )
   }
 
   options {
@@ -164,14 +169,18 @@ pipeline {
             echo "TAG='${tag}' — пререлиз: образы получат только тег ${tag}, :latest останется на прежнем релизе."
           }
         }
-        // Собираем строго содержимое тега. refspec с тегами обязателен:
-        // джоба смотрит в локальный каталог, а не в GitHub.
+        // Собираем строго содержимое тега, если SOURCE_REF пуст. refspec с
+        // тегами обязателен: иначе GitSCM не видит annotated tag.
+        def source = (params.SOURCE_REF ?: '').trim()
+        if (source) {
+          echo "SOURCE_REF=${source}: образ тегируется ${params.TAG}, дерево сборки — не тег."
+        }
         checkout([
           $class: 'GitSCM',
-          branches: [[name: "refs/tags/${params.TAG}"]],
+          branches: [[name: source ? source : "refs/tags/${params.TAG}"]],
           userRemoteConfigs: [[
             url: 'https://github.com/onixus/Shapoclyack.git',
-            refspec: '+refs/tags/*:refs/tags/*',
+            refspec: source ? '+refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*' : '+refs/tags/*:refs/tags/*',
           ]],
         ])
         sh 'git --no-pager log --oneline -1'
