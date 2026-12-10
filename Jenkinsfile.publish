@@ -343,6 +343,19 @@ pipeline {
               tags << "${m.image}:latest"
             }
             echo "=== ${m.name}: ${tags.join(', ')}"
+            if (m.name == 'screenshot-worker') {
+              // buildkit cannot finish cdn.playwright.dev. The agent host can.
+              sh '''
+                set -eu
+                mkdir -p .chromium
+                while read -r arch name url rest; do
+                  case "$arch" in
+                    ''|'#'*) continue ;;
+                  esac
+                  curl -fsSL --retry 5 --retry-all-errors -o ".chromium/$(basename "$url")" "$url"
+                done < scripts/playwright-chromium.urls
+              '''
+            }
             // Пушится только digest, без тегов (#313). Теги появятся, когда
             // sign-release-image.sh подпишет этот digest и проверит подпись
             // ключом из cosign.pub; упади что-то раньше — в реестре останется

@@ -52,6 +52,8 @@ cosign.key
 # Jenkinsfile.publish: its own revision's signing tooling, and buildx metadata.
 .release-tooling/
 .publish/
+# Staged by Jenkinsfile.publish for the screenshot image. Not source.
+.chromium/
 # Manifests rendered for the k8s contract tests (OCTO_K8S_RENDER_DIR, #338)
 .k8s-render/
 # Throwaway certificates of the Nmap/Pulse corpus stand (tests/fixtures/nmap_pulse_corpus/record.sh)

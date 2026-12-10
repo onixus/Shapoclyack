@@ -83,12 +83,14 @@ RUN set -eux; \
 # Playwright only in this image. Hashed lock from scripts/lock-python-deps.sh;
 # do not add playwright to requirements.txt / requirements.lock.
 COPY requirements-screenshot-worker.lock /app/requirements-screenshot-worker.lock
-COPY scripts/install-playwright-chromium.sh /tmp/install-playwright-chromium.sh
+COPY scripts/install-playwright-chromium.sh scripts/playwright-chromium.urls /tmp/
+COPY .chromium/ /tmp/chromium/
+ARG TARGETARCH
 RUN set -eux; \
     pip install --no-cache-dir --require-hashes --only-binary=:all: -r /app/requirements-screenshot-worker.lock; \
     mkdir -p /opt/playwright; \
-    sh /tmp/install-playwright-chromium.sh; \
-    rm -f /tmp/install-playwright-chromium.sh; \
+    TARGETARCH="$TARGETARCH" sh /tmp/install-playwright-chromium.sh; \
+    rm -rf /tmp/install-playwright-chromium.sh /tmp/playwright-chromium.urls /tmp/chromium; \
     python -m pip uninstall --yes pip; \
     python -c "import ensurepip, pathlib, shutil; shutil.rmtree(pathlib.Path(ensurepip.__file__).parent)"; \
     python -c "import importlib.util; assert importlib.util.find_spec('pip') is None"
