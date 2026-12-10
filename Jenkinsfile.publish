@@ -168,19 +168,24 @@ pipeline {
           if (env.IS_PRERELEASE == 'true') {
             echo "TAG='${tag}' — пререлиз: образы получат только тег ${tag}, :latest останется на прежнем релизе."
           }
-        }
-        // Собираем строго содержимое тега, если SOURCE_REF пуст. refspec с
-        // тегами обязателен: иначе GitSCM не видит annotated tag.
-        def source = (params.SOURCE_REF ?: '').trim()
-        if (source) {
-          echo "SOURCE_REF=${source}: образ тегируется ${params.TAG}, дерево сборки — не тег."
+          // Пустой SOURCE_REF — содержимое тега. Иначе дерево сборки другое,
+          // а теги образа всё равно TAG. refspec с тегами обязателен.
+          def source = (params.SOURCE_REF ?: '').trim()
+          if (source) {
+            echo "SOURCE_REF=${source}: образ тегируется ${tag}, дерево сборки — не тег."
+            env.CHECKOUT_REF = source
+            env.CHECKOUT_REFSPEC = '+refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*'
+          } else {
+            env.CHECKOUT_REF = "refs/tags/${tag}"
+            env.CHECKOUT_REFSPEC = '+refs/tags/*:refs/tags/*'
+          }
         }
         checkout([
           $class: 'GitSCM',
-          branches: [[name: source ? source : "refs/tags/${params.TAG}"]],
+          branches: [[name: "${env.CHECKOUT_REF}"]],
           userRemoteConfigs: [[
             url: 'https://github.com/onixus/Shapoclyack.git',
-            refspec: source ? '+refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*' : '+refs/tags/*:refs/tags/*',
+            refspec: "${env.CHECKOUT_REFSPEC}",
           ]],
         ])
         sh 'git --no-pager log --oneline -1'
