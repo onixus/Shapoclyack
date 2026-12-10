@@ -1,19 +1,51 @@
 #!/bin/sh
-# Playwright's own download client gives up after 30s. cdn.playwright.dev is
-# slower than that under QEMU, so a release build dies on a timeout that a
-# plain curl on the same host does not. Retry here, not in the Dockerfile:
-# Dockerfile RUN turns $$ into a literal that dash rejects.
+# Unpack Chromium zips staged next to the Dockerfile. Do not download here:
+# Playwright's client times out inside buildkit, while the host fetches the
+# same zips in seconds.
 set -eu
 
-ok=0
-attempt=1
-while [ "$attempt" -le 5 ]; do
-  if PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=300000 python -m playwright install chromium; then
-    ok=1
-    break
-  fi
-  echo "playwright install chromium failed (attempt ${attempt}/5); retrying" >&2
-  sleep $((attempt * 20))
-  attempt=$((attempt + 1))
-done
-test "$ok" = 1
+arch="${TARGETARCH:?TARGETARCH is required}"
+urls=/tmp/playwright-chromium.urls
+browsers=$(python -c 'import pathlib, playwright; print(pathlib.Path(playwright.__file__).parent / "driver" / "package" / "browsers.json")')
+
+python - "$arch" "$urls" "$browsers" <<'PY'
+import json
+import pathlib
+import sys
+import zipfile
+
+arch, urls_path, browsers_path = sys.argv[1:]
+rows = []
+for line in pathlib.Path(urls_path).read_text().splitlines():
+    line = line.strip()
+    if not line or line.startswith("#"):
+        continue
+    row_arch, _name, url, directory, executable = line.split()
+    if row_arch == arch:
+        rows.append((url, directory, executable))
+if not rows:
+    raise SystemExit(f"no Chromium rows for {arch}")
+
+browsers = json.loads(pathlib.Path(browsers_path).read_text())
+by_name = {item["name"]: item for item in browsers["browsers"]}
+root = pathlib.Path("/opt/playwright")
+root.mkdir(parents=True, exist_ok=True)
+for url, directory, executable in rows:
+    version = url.split("/builds/cft/")[1].split("/")[0]
+    browser_name = "chromium-headless-shell" if directory == "chromium_headless_shell" else directory
+    item = by_name[browser_name]
+    if item.get("browserVersion") != version:
+        raise SystemExit(
+            f"{browser_name} browsers.json is {item.get('browserVersion')}, urls pin {version}"
+        )
+    zip_path = pathlib.Path("/tmp/chromium") / pathlib.Path(url).name
+    dest = root / f"{directory}-{item['revision']}"
+    dest.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zip_path) as archive:
+        archive.extractall(dest)
+    binary = dest / executable
+    if not binary.is_file():
+        raise SystemExit(f"missing {binary}")
+    binary.chmod(0o755)
+    (dest / "INSTALLATION_COMPLETE").write_text("")
+PY

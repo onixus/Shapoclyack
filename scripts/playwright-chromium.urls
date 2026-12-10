@@ -1,0 +1,7 @@
+# Chrome for Testing for playwright 1.65.1. The image script refuses any other
+# browsers.json version. Download these on the host: buildkit cannot finish
+# the same URLs.
+amd64 chromium https://cdn.playwright.dev/builds/cft/158.0.8127.18/linux64/chrome-linux64.zip chromium chrome-linux64/chrome
+arm64 chromium https://cdn.playwright.dev/builds/cft/158.0.8127.18/linux-arm64/chrome-linux-arm64.zip chromium chrome-linux-arm64/chrome
+amd64 chromium-headless-shell https://cdn.playwright.dev/builds/cft/158.0.8127.18/linux64/chrome-headless-shell-linux64.zip chromium_headless_shell chrome-headless-shell-linux64/chrome-headless-shell
+arm64 chromium-headless-shell https://cdn.playwright.dev/builds/cft/158.0.8127.18/linux-arm64/chrome-headless-shell-linux-arm64.zip chromium_headless_shell chrome-headless-shell-linux-arm64/chrome-headless-shell
