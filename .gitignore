@@ -58,3 +58,5 @@ cosign.key
 .k8s-render/
 # Throwaway certificates of the Nmap/Pulse corpus stand (tests/fixtures/nmap_pulse_corpus/record.sh)
 tests/fixtures/nmap_pulse_corpus/stand/certs/
+# Local DSH plugin. The skill it loads is .dsh/skills/shapoclyack-release and is tracked.
+/plugins/dsh-shapoclyack-release/
