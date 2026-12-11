@@ -40,7 +40,7 @@ resources:
   # baseline namespace refuses; they moved to the opt-in local-scan/ component.
   - scanner-executor
   # screenshot-worker is not here. A default apply must not start the browser.
-  # The image is published as shapoclyack-0.51-1129 and pinned in the component.
+  # The image is published as shapoclyack-0.52-1209 and pinned in the component.
   # Opt in with components: [base/screenshot-worker] and set SCREENSHOT_WORKER_URL.
 
 configMapGenerator:

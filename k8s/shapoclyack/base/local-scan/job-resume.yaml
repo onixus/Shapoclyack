@@ -32,7 +32,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: scanner
-          image: ghcr.io/onixus/shapoclyack-aio:shapoclyack-0.51-1129@sha256:1e22415232e07fde01753967179166205d6beb978c41f710ac89a1d653d19123
+          image: ghcr.io/onixus/shapoclyack-aio:shapoclyack-0.52-1209@sha256:02a29dd9196fb15bffda0404ce3c108cb1b240ed21dfabbc907f0f21848dc250
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "scanner.main"]
           env:

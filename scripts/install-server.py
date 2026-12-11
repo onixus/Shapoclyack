@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 DEFAULT_IMAGE = (
     "ghcr.io/onixus/shapoclyack-aio:shapoclyack-0.51-1129"
-    "@sha256:1e22415232e07fde01753967179166205d6beb978c41f710ac89a1d653d19123"
+    "@sha256:02a29dd9196fb15bffda0404ce3c108cb1b240ed21dfabbc907f0f21848dc250"
 )
 # The database is pinned the same way as the application (#313): a tag alone
 # lets the next `compose pull` start a Postgres nobody tested this with. One
@@ -26,7 +26,7 @@ DEFAULT_IMAGE = (
 POSTGRES_IMAGE = "postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea"
 # Optional browser runtime. Not started unless the screenshots module is on.
 # Never tagged :latest. Pin together with k8s/shapoclyack/base/screenshot-worker.
-SCREENSHOT_WORKER_IMAGE = "ghcr.io/onixus/shapoclyack-screenshot-worker:shapoclyack-0.51-1129@sha256:2870f875d4b72b8872ce2c0e4cfb6f6cb3c0b25d45b796a9af5ac63fa0da50b8"
+SCREENSHOT_WORKER_IMAGE = "ghcr.io/onixus/shapoclyack-screenshot-worker:shapoclyack-0.52-1209@sha256:56485f00c37a300ec074b8366af6f3bc0500442160a0256a34ea0094fb6d1a29"
 MODULES = ("bdu", "screenshots")
 SCREENSHOT_URL = "http://screenshot-worker:8077"
 CONFIG_BIND = "./config/default.yaml:/app/scanner/config/default.yaml:ro"
