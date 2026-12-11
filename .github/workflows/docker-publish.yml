@@ -26,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       images:
-        description: 'Comma-separated image names (scanner, api, aio, screenshot-worker). Empty builds scanner, api and aio.'
+        description: 'Comma-separated image names (scanner, api, aio, screenshot-worker, gateway). Empty builds scanner, api and aio.'
         required: false
         default: ''
 
@@ -45,8 +45,8 @@ concurrency:
 jobs:
   # The dispatch API rejects a job-level `if` that names `matrix`, so the
   # selection happens here and the build job only receives the chosen rows.
-  # An empty input builds scanner, api and aio. screenshot-worker is opt-in
-  # and is never tagged :latest. Names are matched whole, not as substrings.
+  # An empty input builds scanner, api and aio. screenshot-worker and gateway
+  # are opt-in and are never tagged :latest. Names are matched whole, not as substrings.
   plan:
     name: Select images
     runs-on: ubuntu-latest
@@ -70,7 +70,9 @@ jobs:
               {"name": "api", "dockerfile": "Dockerfile.api", "image": "ghcr.io/onixus/shapoclyack-api", "latest": True},
               {"name": "aio", "dockerfile": "Dockerfile.allinone", "image": "ghcr.io/onixus/shapoclyack-aio", "latest": True},
               {"name": "screenshot-worker", "dockerfile": "Dockerfile.screenshot-worker", "image": "ghcr.io/onixus/shapoclyack-screenshot-worker", "latest": False},
+              {"name": "gateway", "dockerfile": "Dockerfile.gateway", "image": "ghcr.io/onixus/shapoclyack-gateway", "latest": False},
           ]
+          opt_in = {"screenshot-worker", "gateway"}
           known = {row["name"] for row in catalog}
           unknown = [name for name in asked if name not in known]
           if unknown:
@@ -78,7 +80,7 @@ jobs:
           if asked:
               selected = [row for row in catalog if row["name"] in asked]
           else:
-              selected = [row for row in catalog if row["name"] != "screenshot-worker"]
+              selected = [row for row in catalog if row["name"] not in opt_in]
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write("include=" + json.dumps(selected, separators=(",", ":")) + "\n")
           PY
