@@ -1,5 +1,9 @@
 # Optional Ingress for the dashboard/API. Adjust className and host for your cluster.
 #
+# Path without upstream security-release support. Kept so an installation that
+# already applies it is not rewritten in silence. New clusters use
+# envoy-gateway-agent-mtls.example.yaml.
+#
 # TLS is not optional (#309): the console posts credentials and the API carries
 # operator JWTs, agent provisioning keys and whole vulnerability reports. The
 # annotations below assume ingress-nginx + cert-manager; on another controller

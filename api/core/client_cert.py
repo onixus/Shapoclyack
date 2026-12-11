@@ -13,7 +13,10 @@ client cannot write there: it is filled from the socket, not from the request.
 
 **A TLS-terminating ingress.** ingress-nginx with ``auth-tls-verify-client``
 verifies the certificate itself and forwards the verdict and the certificate
-as the ``ssl-client-verify`` / ``ssl-client-cert`` request headers. Headers
+as the ``ssl-client-verify`` / ``ssl-client-cert`` request headers. A door that
+terminates TLS the same way (Envoy, in front of the API) forwards that
+certificate in ``x-forwarded-client-cert`` instead. The two dictionaries on
+one request are a conflict, not a choice. Headers
 are something any client can write, so they are believed **only** when the
 socket peer is in ``OCTO_AGENT_MTLS_TRUSTED_PROXIES`` — deliberately a list of
 its own rather than ``OCTO_TRUSTED_PROXIES``: that one decides whose
@@ -75,6 +78,11 @@ CERT_HEADER = "ssl-client-cert"
 #: with or without passing the certificate itself. See the cross-check in
 #: :func:`presented_certificate`.
 SUBJECT_HEADER = "ssl-client-subject-dn"
+#: Envoy's ``x-forwarded-client-cert`` (XFCC), text form: elements separated
+#: by ``,``, ``Key=value`` pairs by ``;``. ``Cert`` is a URL-encoded PEM, the
+#: same ``unquote`` as :data:`CERT_HEADER`. Believed only from a trusted peer,
+#: and never together with the nginx headers above.
+XFCC_HEADER = "x-forwarded-client-cert"
 VERIFY_SUCCESS = "SUCCESS"
 
 #: A forwarded certificate longer than this is not parsed. A leaf with a few
@@ -668,6 +676,204 @@ def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+def _split_xfcc(text: str, separator: str) -> tuple[list[str], bool]:
+    """Split on ``separator`` outside double quotes.
+
+    Envoy quotes a value that contains ``,``, ``;`` or ``=``. A backslash
+    escapes only inside quotes, so ``\\"`` does not end the value and an
+    OpenSSL RFC 2253 escape outside quotes is left for :func:`parse_rfc2253`.
+    The bool is false when a quote is still open at the end.
+    """
+    parts: list[str] = []
+    start = 0
+    quoted = False
+    escaped = False
+    for index, char in enumerate(text):
+        if escaped:
+            escaped = False
+            continue
+        if quoted and char == "\\":
+            escaped = True
+            continue
+        if char == '"':
+            quoted = not quoted
+            continue
+        if char == separator and not quoted:
+            parts.append(text[start:index])
+            start = index + 1
+    parts.append(text[start:])
+    return parts, not quoted
+
+
+def _xfcc_unquote(value: str) -> str | None:
+    """One XFCC value. Quotes are stripped; RFC 2253 backslashes stay.
+
+    ``None`` when the quotes do not close. Envoy wraps ``Subject`` as
+    ``Subject="<rfc2253>"`` and does not escape that string again
+    (``conn_manager_utility.cc``), so ``\\"`` inside it is OpenSSL's own
+    escape and must still be there for :func:`subject_matches`.
+    """
+    text = value.strip()
+    if not text.startswith('"'):
+        return text
+    body = text[1:]
+    escaped = False
+    for index, char in enumerate(body):
+        if escaped:
+            escaped = False
+            continue
+        if char == "\\":
+            escaped = True
+            continue
+        if char == '"':
+            if body[index + 1 :].strip():
+                return None
+            return body[:index]
+    return None
+
+
+def _parse_xfcc(raw: str) -> list[dict[str, list[str]]] | None:
+    """XFCC text as elements of lower-case keys, or ``None`` if unreadable.
+
+    Envoy's documented text form (HTTP header manipulation,
+    ``x-forwarded-client-cert``). ``Subject`` is
+    ``X509_NAME_print_ex(..., XN_FLAG_RFC2253)`` — the same flag as nginx
+    ``$ssl_client_s_dn`` — and is always double-quoted. That is the string
+    :func:`subject_matches` already compares as a name (Cyrillic as ``\\XX``,
+    ``emailAddress``, a multi-valued RDN with ``+``, ``INN`` / ``OGRN``).
+    BoringSSL's short-name table can differ from OpenSSL's for an OID this
+    parser does not know; that fails closed here, it is not skipped.
+    ``Hash`` and ``Chain`` are ignored. ``URI`` is not an identity.
+    """
+    elements, closed = _split_xfcc(raw, ",")
+    if not closed:
+        return None
+    parsed: list[dict[str, list[str]]] = []
+    for element in elements:
+        if not element.strip():
+            continue
+        pairs, pairs_closed = _split_xfcc(element, ";")
+        if not pairs_closed:
+            return None
+        fields: dict[str, list[str]] = {}
+        for pair in pairs:
+            if not pair.strip():
+                continue
+            key, sep, value = pair.partition("=")
+            if not sep or not key.strip():
+                return None
+            decoded = _xfcc_unquote(value)
+            if decoded is None:
+                return None
+            fields.setdefault(key.strip().lower(), []).append(decoded)
+        parsed.append(fields)
+    return parsed
+
+
+def _xfcc_cert_values(element: dict[str, list[str]]) -> list[str]:
+    return [value.strip() for value in element.get("cert", ()) if value.strip()]
+
+
+def _presentation_from_xfcc(
+    raw: str,
+    *,
+    peer: str | None,
+    client_ca_path: str,
+    intermediates_path: str,
+    now: datetime,
+) -> Presentation:
+    """The one certificate in an XFCC header, or why there isn't one.
+
+    An empty header and a header with no ``Cert`` are "nothing presented",
+    not a handshake error — the door ends a failed handshake itself. More
+    than one ``Cert`` is a refusal, not "the last one". ``Subject`` is
+    required: skipping it would let a substituted PEM through.
+    """
+    if len(raw) > MAX_FORWARDED_CERT_BYTES:
+        logger.warning(
+            "Refusing x-forwarded-client-cert from %s: the header is too large",
+            peer,
+        )
+        return Presentation(note="the forwarded client certificate is too large")
+    if not raw.strip():
+        return Presentation()
+    elements = _parse_xfcc(raw)
+    if elements is None:
+        logger.warning(
+            "Refusing x-forwarded-client-cert from %s: the header could not be parsed",
+            peer,
+        )
+        return Presentation(note="x-forwarded-client-cert could not be parsed")
+    certs = [(element, _xfcc_cert_values(element)) for element in elements]
+    certs = [(element, values) for element, values in certs if values]
+    if not certs:
+        return Presentation()
+    if len(certs) > 1 or len(certs[0][1]) > 1:
+        logger.warning(
+            "Refusing x-forwarded-client-cert from %s: more than one certificate",
+            peer,
+        )
+        return Presentation(
+            note="x-forwarded-client-cert has more than one certificate"
+        )
+    element, values = certs[0]
+    subjects = element.get("subject") or []
+    if len(subjects) != 1 or not subjects[0].strip():
+        logger.warning(
+            "Refusing x-forwarded-client-cert from %s: Cert without a single Subject",
+            peer,
+        )
+        return Presentation(
+            note="x-forwarded-client-cert has a certificate but no Subject to check"
+        )
+    if not client_ca_path:
+        return Presentation(
+            note=(
+                "a forwarded client certificate is believed only when OCTO_AGENT_MTLS_CLIENT_CA "
+                "is set to check it against, and it is not"
+            )
+        )
+    try:
+        cert = load_pem_certificate(unquote(values[0]))
+    except ValueError:
+        return Presentation(note="the forwarded client certificate is not a PEM certificate")
+    problem = is_usable_now(cert, now)
+    if problem:
+        return Presentation(note=problem)
+    if not subject_matches(subjects[0], cert.subject):
+        logger.warning(
+            "The client certificate forwarded by %s does not match the Subject in "
+            "x-forwarded-client-cert",
+            peer,
+        )
+        return Presentation(
+            note="the certificate in x-forwarded-client-cert does not match its Subject"
+        )
+    try:
+        bundle = load_ca_bundle(client_ca_path)
+        intermediates = (
+            load_ca_bundle(intermediates_path)
+            if intermediates_path and intermediates_path != client_ca_path
+            else ()
+        )
+    except (OSError, ValueError):
+        logger.exception(
+            "The client CA bundle %s (or the issuer certificate %s) is unreadable",
+            client_ca_path,
+            intermediates_path,
+        )
+        return Presentation(note="the API cannot read its client CA bundle")
+    if not issued_by_bundle(cert, bundle, intermediates, now=now):
+        logger.warning(
+            "A client certificate forwarded by %s was not issued by OCTO_AGENT_MTLS_CLIENT_CA",
+            peer,
+        )
+        return Presentation(
+            note="the forwarded client certificate is not issued by the configured client CA"
+        )
+    return Presentation(cert=describe(cert, source=SOURCE_PROXY))
+
+
 def presented_certificate(
     *,
     scope_state: dict[str, Any] | None,
@@ -683,6 +889,8 @@ def presented_certificate(
     ``headers`` is anything with a case-insensitive ``get`` (Starlette's
     ``Headers``). The order is the direct TLS peer first — the socket's own
     handshake is the stronger statement — then the trusted proxy's headers.
+    Those are either the nginx ``ssl-client-*`` dictionary or Envoy's
+    ``x-forwarded-client-cert``, never both.
     ``peer`` is the socket's address (:func:`socket_peer`), never one a
     proxy header named. ``intermediates_path`` is the issuer certificate a
     forwarded leaf may chain through (:func:`issued_by_bundle`).
@@ -702,7 +910,11 @@ def presented_certificate(
 
     verify = (headers.get(VERIFY_HEADER) or "").strip()
     raw = headers.get(CERT_HEADER) or ""
-    if not verify and not raw:
+    xfcc = headers.get(XFCC_HEADER)
+    # A lone subject header, with neither verdict nor certificate, is what
+    # nginx sets when it does not pass the certificate. That stays "nothing
+    # presented" unless XFCC is also here — then the two dictionaries conflict.
+    if not verify and not raw and xfcc is None:
         return Presentation()
     try:
         networks = _trusted_networks(tuple(trusted_proxies))
@@ -715,6 +927,32 @@ def presented_certificate(
                 "client certificate headers from a peer that is not in "
                 "OCTO_AGENT_MTLS_TRUSTED_PROXIES were ignored"
             ),
+        )
+    nginx_any = any(
+        headers.get(name) is not None
+        for name in (VERIFY_HEADER, CERT_HEADER, SUBJECT_HEADER)
+    )
+    if nginx_any and xfcc is not None:
+        # Two dictionaries, not a reason to pick one. The header values are
+        # not logged: one of them is a PEM, and neither is a sensor token.
+        logger.warning(
+            "Refusing client certificate headers from %s: both ssl-client-* and "
+            "x-forwarded-client-cert were present",
+            peer,
+        )
+        return Presentation(
+            note=(
+                "client certificate headers conflict: both ssl-client-* and "
+                "x-forwarded-client-cert were present"
+            )
+        )
+    if xfcc is not None:
+        return _presentation_from_xfcc(
+            xfcc,
+            peer=peer,
+            client_ca_path=client_ca_path,
+            intermediates_path=intermediates_path,
+            now=current,
         )
     if verify != VERIFY_SUCCESS:
         # NONE (nothing presented) or FAILED:<reason> — the ingress's verdict,

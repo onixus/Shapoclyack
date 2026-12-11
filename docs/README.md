@@ -87,6 +87,9 @@ docs/
 ├── shared-scan-execution.md
 ├── finding-evidence.md
 ├── retro-cve-matching.md
+├── gateway-functional-spec.ru.md
+├── gateway-nonfunctional-spec.ru.md
+├── gateway-integration-spec.ru.md
 ├── releases/
 │   ├── 0.47-1009-rc1.md
 │   ├── 0.48-1021.md
@@ -135,7 +138,10 @@ docs/
 | [Nmap migration guide](nmap-migration.md) | Systems Admins | Migrating legacy configurations to Pulse native scanner (Nmap binaries/configs rejected) | 
 | [Shared scan execution](shared-scan-execution.md) | SRE, Security Engineers | Multi-tenant worker sharing, resource limits, job isolation | 
 | [Finding evidence format](finding-evidence.md) | Integrators | JSON evidence schema, payload verification, proof structure | 
-| [Retro CVE matching](retro-cve-matching.md) | Analysts | Historical vulnerability matching on updated intelligence feeds | 
+| [Retro CVE matching](retro-cve-matching.md) | Analysts | Historical vulnerability matching on updated intelligence feeds |
+| [Вход Envoy: функциональная спецификация](gateway-functional-spec.ru.md) 🇷🇺 | Разработка | Контракт профилей A/B, ещё не выпущенное поведение |
+| [Вход Envoy: нефункциональная спецификация](gateway-nonfunctional-spec.ru.md) 🇷🇺 | Разработка | Доверие, поставка, ресурсы, пороги приёмки |
+| [Вход Envoy: интеграционная спецификация](gateway-integration-spec.ru.md) 🇷🇺 | Разработка | Заголовки, compose, Kubernetes, публикация, тесты | 
 
 ## Documentation ownership
 

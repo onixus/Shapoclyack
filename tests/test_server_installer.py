@@ -327,3 +327,120 @@ def test_backup_collision_preserves_existing_dump(tmp_path, monkeypatch):
     with pytest.raises(FileExistsError):
         installer.backup(tmp_path)
     assert original.read_bytes() == b'original'
+
+
+PINNED_GATEWAY = (
+    "ghcr.io/onixus/shapoclyack-gateway:shapoclyack-0.51-1129@sha256:" + "ab" * 32
+)
+
+
+def _gateway_args(tmp_path, **extra):
+    source = tmp_path / "src"
+    source.mkdir(exist_ok=True)
+    cert = source / "tls.crt"
+    key = source / "tls.key"
+    cert.write_text("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n")
+    key.write_text("-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n")
+    values = dict(
+        image=installer.DEFAULT_IMAGE,
+        url="https://scan.example.com",
+        port=8080,
+        with_gateway=True,
+        gateway_image=PINNED_GATEWAY,
+        tls_cert=cert,
+        tls_key=key,
+        sensor_ca=None,
+        sensor_crl=None,
+    )
+    values.update(extra)
+    return argparse.Namespace(**values)
+
+
+def test_prepare_without_gateway_still_publishes_loopback(tmp_path):
+    installer.prepare(tmp_path, argparse.Namespace(
+        image=installer.DEFAULT_IMAGE, url="https://scan.example.com", port=8080,
+    ))
+    config = json.loads((tmp_path / "compose.json").read_text())
+    assert config["services"]["api"]["ports"] == ["127.0.0.1:8080:8080"]
+    assert "gateway" not in config["services"]
+    assert "OCTO_TRUSTED_PROXIES" not in config["services"]["api"]["environment"]
+
+
+def test_prepare_with_gateway_hides_api_and_pins_one_address(tmp_path):
+    install = tmp_path / "install"
+    installer.prepare(install, _gateway_args(tmp_path))
+    config = json.loads((install / "compose.json").read_text())
+    api = config["services"]["api"]
+    door = config["services"]["gateway"]
+    assert "ports" not in api
+    assert door["ports"] == ["80:80", "443:443"]
+    assert door["cap_drop"] == ["ALL"]
+    assert "cap_add" not in door
+    assert door["networks"]["default"]["ipv4_address"] == installer.GATEWAY_ADDRESS
+    assert api["environment"]["OCTO_TRUSTED_PROXIES"] == installer.GATEWAY_PREFIX
+    assert api["environment"]["OCTO_AGENT_MTLS_TRUSTED_PROXIES"] == installer.GATEWAY_PREFIX
+    assert installer.GATEWAY_SUBNET not in api["environment"]["OCTO_TRUSTED_PROXIES"]
+    assert "OCTO_AGENT_MTLS_CLIENT_CA" not in api["environment"]
+    assert config["networks"]["default"]["ipam"]["config"][0]["subnet"] == installer.GATEWAY_SUBNET
+    assert "@sha256:" in door["image"]
+    assert ":latest" not in door["image"]
+    key = install / "tls" / "tls.key"
+    assert key.stat().st_mode & 0o777 == 0o640
+    access = (install / "access.json").read_text()
+    assert "PRIVATE KEY" not in access
+    assert "BEGIN CERTIFICATE" not in access
+    health = " ".join(api["healthcheck"]["test"])
+    assert "127.0.0.1:8080/readyz" in health
+
+
+def test_gateway_without_digest_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer, "GATEWAY_IMAGE", "")
+    args = _gateway_args(tmp_path, gateway_image="")
+    with pytest.raises(ValueError, match="no published digest"):
+        installer.prepare(tmp_path / "missing", args)
+
+
+def test_disable_gateway_restores_loopback_and_drops_trust(tmp_path):
+    install = tmp_path / "install"
+    installer.prepare(install, _gateway_args(tmp_path))
+    config = json.loads((install / "compose.json").read_text())
+    installer.detach_gateway(config, 8080)
+    api = config["services"]["api"]
+    assert "gateway" not in config["services"]
+    assert api["ports"] == ["127.0.0.1:8080:8080"]
+    assert "OCTO_TRUSTED_PROXIES" not in api["environment"]
+    assert "OCTO_AGENT_MTLS_TRUSTED_PROXIES" not in api["environment"]
+    assert "networks" not in config
+
+
+def test_sensor_ca_is_optional_and_not_invented(tmp_path):
+    ca = tmp_path / "ca.crt"
+    ca.write_text("-----BEGIN CERTIFICATE-----\nCA\n-----END CERTIFICATE-----\n")
+    install = tmp_path / "install"
+    installer.prepare(install, _gateway_args(tmp_path, sensor_ca=ca))
+    config = json.loads((install / "compose.json").read_text())
+    api = config["services"]["api"]
+    assert api["environment"]["OCTO_AGENT_MTLS_CLIENT_CA"].endswith("ca.crt")
+    assert any("client-ca" in item for item in config["services"]["gateway"]["volumes"])
+    assert not any("tls.key" in item for item in api["volumes"])
+
+
+def test_subnet_conflict_names_the_subnet_and_not_a_wider_trust():
+    hits = installer.conflicting_subnets(
+        installer.GATEWAY_SUBNET,
+        [{"Name": "other", "IPAM": {"Config": [{"Subnet": "172.31.200.0/24"}]}}],
+        set(),
+    )
+    assert hits == ["other (172.31.200.0/24)"]
+    message = (
+        f"Compose subnet {installer.GATEWAY_SUBNET} overlaps {', '.join(hits)}. "
+        "Free that subnet and start again. The installer does not widen the trusted address."
+    )
+    assert "0.0.0.0/0" not in message
+    assert installer.GATEWAY_SUBNET in message
+    own = installer.conflicting_subnets(
+        installer.GATEWAY_SUBNET,
+        [{"Name": "shapoclyack-abc_default", "IPAM": {"Config": [{"Subnet": installer.GATEWAY_SUBNET}]}}],
+        {"shapoclyack-abc_default"},
+    )
+    assert own == []

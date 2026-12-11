@@ -1,0 +1,190 @@
+# Shapoclyack door, optional sensor mTLS (VerifyClientCertIfGiven, not require).
+#
+# Selected only when /etc/shapoclyack/client-ca/ca.crt exists. A browser with
+# no client certificate still completes the handshake (FR-4). A certificate
+# the CA does not accept is rejected at the handshake and does not reach the API.
+#
+# Keep this file in sync with envoy-http.yaml. The only intended difference is
+# the downstream TLS validation context.
+#
+# Volumes the installer mounts read-only. Paths are fixed. Certs are not baked
+# into the image.
+#   server cert: /etc/shapoclyack/tls/tls.crt
+#   server key:  /etc/shapoclyack/tls/tls.key
+#   sensor CA:   /etc/shapoclyack/client-ca/ca.crt
+#   sensor CRL:  /etc/shapoclyack/client-ca/ca.crl   (optional)
+#
+# The CRL block between BEGIN CRL and END CRL is deleted by the entrypoint when
+# ca.crl is absent at start. Deleting it does not remove trusted_ca, so a
+# missing CRL does not disable CA verification. When the file is present, Envoy
+# watches /etc/shapoclyack/client-ca (watched_directory) and reloads a replaced
+# CRL without an image rebuild. Mount that path as a directory so a rename is
+# visible; a CRL that appears only after start is picked up on container
+# restart, still without rebuilding the image.
+#
+# deploy/gateway/entrypoint.sh substitutes __GATEWAY_PUBLIC_HOST__ and
+# __GATEWAY_PUBLIC_PORT__ from GATEWAY_PUBLIC_ORIGIN before start.
+static_resources:
+  listeners:
+    - name: http_redirect
+      address:
+        socket_address: {address: 0.0.0.0, port_value: 80}
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress_http
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        text_format_source:
+                          inline_string: "[%START_TIME%] \"%REQ(:METHOD)% %DYNAMIC_METADATA(envoy.filters.http.lua:log_path)% %PROTOCOL%\" %RESPONSE_CODE% %RESPONSE_FLAGS% %BYTES_RECEIVED% %BYTES_SENT% %DURATION% \"%REQ(USER-AGENT)%\" \"%DOWNSTREAM_REMOTE_ADDRESS%\"\n"
+                route_config:
+                  name: redirect
+                  virtual_hosts:
+                    - name: redirect
+                      domains: ["*"]
+                      routes:
+                        - match: {prefix: "/"}
+                          redirect:
+                            https_redirect: true
+                            host_redirect: "__GATEWAY_PUBLIC_HOST__"
+                            port_redirect: __GATEWAY_PUBLIC_PORT__
+                http_filters:
+                  - name: envoy.filters.http.lua
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      default_source_code:
+                        inline_string: |
+                          function envoy_on_request(request_handle)
+                            local path = request_handle:headers():get(":path") or "/"
+                            local q = string.find(path, "?", 1, true)
+                            if q then
+                              path = string.sub(path, 1, q - 1)
+                            end
+                            request_handle:streamInfo():dynamicMetadata():set("envoy.filters.http.lua", "log_path", path)
+                          end
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+    - name: https
+      address:
+        socket_address: {address: 0.0.0.0, port_value: 443}
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              require_client_certificate: false
+              common_tls_context:
+                alpn_protocols: ["h2", "http/1.1"]
+                tls_certificates:
+                  - certificate_chain: {filename: "/etc/shapoclyack/tls/tls.crt"}
+                    private_key: {filename: "/etc/shapoclyack/tls/tls.key"}
+                validation_context:
+                  trusted_ca:
+                    filename: /etc/shapoclyack/client-ca/ca.crt
+                  # BEGIN CRL
+                  crl:
+                    filename: /etc/shapoclyack/client-ca/ca.crl
+                  watched_directory:
+                    path: /etc/shapoclyack/client-ca
+                  # END CRL
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress_https
+                codec_type: AUTO
+                http2_protocol_options: {}
+                use_remote_address: true
+                xff_num_trusted_hops: 0
+                # Same as envoy-http.yaml: Lua replaces X-Forwarded-For so a
+                # client prefix is not trusted past this one hop (INT-2).
+                skip_xff_append: true
+                forward_client_cert_details: SANITIZE_SET
+                set_current_client_cert_details:
+                  subject: true
+                  cert: true
+                  uri: true
+                  chain: false
+                request_timeout: 0s
+                stream_idle_timeout: 300s
+                request_headers_timeout: 30s
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        text_format_source:
+                          inline_string: "[%START_TIME%] \"%REQ(:METHOD)% %DYNAMIC_METADATA(envoy.filters.http.lua:log_path)% %PROTOCOL%\" %RESPONSE_CODE% %RESPONSE_FLAGS% %BYTES_RECEIVED% %BYTES_SENT% %DURATION% \"%REQ(USER-AGENT)%\" \"%DOWNSTREAM_REMOTE_ADDRESS%\"\n"
+                route_config:
+                  name: api
+                  virtual_hosts:
+                    - name: public
+                      domains: ["__GATEWAY_PUBLIC_HOST__", "__GATEWAY_PUBLIC_HOST__:__GATEWAY_PUBLIC_PORT__"]
+                      request_headers_to_remove:
+                        - ssl-client-verify
+                        - ssl-client-cert
+                        - ssl-client-subject-dn
+                      routes:
+                        - match: {path: "/metrics"}
+                          direct_response: {status: 404}
+                        - match: {path: "/livez"}
+                          direct_response: {status: 404}
+                        - match: {path: "/readyz"}
+                          direct_response: {status: 404}
+                        - match: {prefix: "/"}
+                          route:
+                            cluster: api
+                            timeout: 0s
+                            idle_timeout: 300s
+                    - name: reject_foreign_host
+                      domains: ["*"]
+                      routes:
+                        - match: {prefix: "/"}
+                          direct_response: {status: 421}
+                http_filters:
+                  - name: envoy.filters.http.lua
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      default_source_code:
+                        inline_string: |
+                          function envoy_on_request(request_handle)
+                            local path = request_handle:headers():get(":path") or "/"
+                            local q = string.find(path, "?", 1, true)
+                            if q then
+                              path = string.sub(path, 1, q - 1)
+                            end
+                            request_handle:streamInfo():dynamicMetadata():set("envoy.filters.http.lua", "log_path", path)
+                            local remote = request_handle:streamInfo():downstreamRemoteAddress() or ""
+                            local ip = string.match(remote, "^(%d+%.%d+%.%d+%.%d+):%d+$")
+                              or string.match(remote, "^%[(.+)%]:%d+$")
+                              or remote
+                            request_handle:headers():replace("x-forwarded-for", ip)
+                          end
+                  - name: envoy.filters.http.body_size_limit
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.body_size_limit.v3.BodySizeLimit
+                      max_request_bytes: 104857600
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+    - name: api
+      type: STRICT_DNS
+      connect_timeout: 5s
+      lb_policy: ROUND_ROBIN
+      load_assignment:
+        cluster_name: api
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: api, port_value: 8080}
+admin:
+  address:
+    socket_address: {address: 127.0.0.1, port_value: 9901}

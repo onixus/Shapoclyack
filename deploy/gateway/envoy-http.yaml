@@ -1,0 +1,194 @@
+# Shapoclyack door, plain TLS. No sensor CA is mounted, so the listener does
+# not request a client certificate (FR-4).
+#
+# Keep this file in sync with envoy-mtls.yaml. The only intended difference is
+# the downstream TLS validation context.
+#
+# Volumes the installer mounts read-only. Paths are fixed. Certs are not baked
+# into the image.
+#   server cert: /etc/shapoclyack/tls/tls.crt
+#   server key:  /etc/shapoclyack/tls/tls.key
+#   sensor CA:   /etc/shapoclyack/client-ca/ca.crt   (absent on this config)
+#   sensor CRL:  /etc/shapoclyack/client-ca/ca.crl   (envoy-mtls.yaml only)
+#
+# deploy/gateway/entrypoint.sh substitutes __GATEWAY_PUBLIC_HOST__ and
+# __GATEWAY_PUBLIC_PORT__ from GATEWAY_PUBLIC_ORIGIN before start. The redirect
+# target and the accepted Host are that origin only. A request Host is never
+# copied into Location (FR-3, NFR-5).
+#
+# /metrics, /livez, /readyz are answered here with an empty 404 and are not
+# routed to the API (FR-5). Admin listens on 127.0.0.1:9901 only (NFR-8).
+#
+# Access log uses metadata log_path. Envoy 1.40.2 has no query-stripping
+# formatter, and logging the path header would include the query (NFR-4).
+# The Lua filter writes the path with the query removed. Do not insert a
+# comment between a literal block and the next list item: this parser then
+# drops the cluster. Body limit is 104857600 bytes.
+static_resources:
+  listeners:
+    - name: http_redirect
+      address:
+        socket_address: {address: 0.0.0.0, port_value: 80}
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress_http
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        text_format_source:
+                          inline_string: "[%START_TIME%] \"%REQ(:METHOD)% %DYNAMIC_METADATA(envoy.filters.http.lua:log_path)% %PROTOCOL%\" %RESPONSE_CODE% %RESPONSE_FLAGS% %BYTES_RECEIVED% %BYTES_SENT% %DURATION% \"%REQ(USER-AGENT)%\" \"%DOWNSTREAM_REMOTE_ADDRESS%\"\n"
+                route_config:
+                  name: redirect
+                  virtual_hosts:
+                    - name: redirect
+                      domains: ["*"]
+                      routes:
+                        - match: {prefix: "/"}
+                          redirect:
+                            https_redirect: true
+                            host_redirect: "__GATEWAY_PUBLIC_HOST__"
+                            port_redirect: __GATEWAY_PUBLIC_PORT__
+                http_filters:
+                  - name: envoy.filters.http.lua
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      default_source_code:
+                        inline_string: |
+                          function envoy_on_request(request_handle)
+                            local path = request_handle:headers():get(":path") or "/"
+                            local q = string.find(path, "?", 1, true)
+                            if q then
+                              path = string.sub(path, 1, q - 1)
+                            end
+                            request_handle:streamInfo():dynamicMetadata():set("envoy.filters.http.lua", "log_path", path)
+                          end
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+    - name: https
+      address:
+        socket_address: {address: 0.0.0.0, port_value: 443}
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              common_tls_context:
+                # h2 required. h3 is not listed and there is no UDP listener,
+                # so HTTP/3 is not advertised (NFR-6).
+                alpn_protocols: ["h2", "http/1.1"]
+                tls_certificates:
+                  - certificate_chain: {filename: "/etc/shapoclyack/tls/tls.crt"}
+                    private_key: {filename: "/etc/shapoclyack/tls/tls.key"}
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress_https
+                codec_type: AUTO
+                http2_protocol_options: {}
+                # Edge door. Zero trusted hops in front, so a client-supplied
+                # X-Forwarded-For is not the trusted client address. Envoy
+                # appends the address it saw and does not write its own (INT-2).
+                use_remote_address: true
+                xff_num_trusted_hops: 0
+                # Lua below replaces X-Forwarded-For with the address the door
+                # saw. Leaving append on would keep a client-supplied prefix,
+                # and the API walks from the right past this one trusted hop
+                # (INT-2). A forged prefix must not become the limiter key.
+                skip_xff_append: true
+                # Replace, do not append. At most one element, and only when a
+                # client certificate was presented. URI is omitted when the
+                # certificate has no SAN URI (INT-1).
+                forward_client_cert_details: SANITIZE_SET
+                set_current_client_cert_details:
+                  subject: true
+                  cert: true
+                  uri: true
+                  chain: false
+                # nginx proxy_read_timeout is the gap between reads, not a total
+                # cap. Idle gap is 300s. The route total timeout is disabled so
+                # a long transfer that keeps sending is not cut earlier than
+                # that (NFR-5).
+                request_timeout: 0s
+                stream_idle_timeout: 300s
+                request_headers_timeout: 30s
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        text_format_source:
+                          inline_string: "[%START_TIME%] \"%REQ(:METHOD)% %DYNAMIC_METADATA(envoy.filters.http.lua:log_path)% %PROTOCOL%\" %RESPONSE_CODE% %RESPONSE_FLAGS% %BYTES_RECEIVED% %BYTES_SENT% %DURATION% \"%REQ(USER-AGENT)%\" \"%DOWNSTREAM_REMOTE_ADDRESS%\"\n"
+                route_config:
+                  name: api
+                  virtual_hosts:
+                    - name: public
+                      domains: ["__GATEWAY_PUBLIC_HOST__", "__GATEWAY_PUBLIC_HOST__:__GATEWAY_PUBLIC_PORT__"]
+                      request_headers_to_remove:
+                        - ssl-client-verify
+                        - ssl-client-cert
+                        - ssl-client-subject-dn
+                      routes:
+                        - match: {path: "/metrics"}
+                          direct_response: {status: 404}
+                        - match: {path: "/livez"}
+                          direct_response: {status: 404}
+                        - match: {path: "/readyz"}
+                          direct_response: {status: 404}
+                        - match: {prefix: "/"}
+                          route:
+                            cluster: api
+                            timeout: 0s
+                            idle_timeout: 300s
+                    - name: reject_foreign_host
+                      domains: ["*"]
+                      routes:
+                        - match: {prefix: "/"}
+                          direct_response: {status: 421}
+                http_filters:
+                  - name: envoy.filters.http.lua
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      default_source_code:
+                        inline_string: |
+                          function envoy_on_request(request_handle)
+                            local path = request_handle:headers():get(":path") or "/"
+                            local q = string.find(path, "?", 1, true)
+                            if q then
+                              path = string.sub(path, 1, q - 1)
+                            end
+                            request_handle:streamInfo():dynamicMetadata():set("envoy.filters.http.lua", "log_path", path)
+                            local remote = request_handle:streamInfo():downstreamRemoteAddress() or ""
+                            local ip = string.match(remote, "^(%d+%.%d+%.%d+%.%d+):%d+$")
+                              or string.match(remote, "^%[(.+)%]:%d+$")
+                              or remote
+                            request_handle:headers():replace("x-forwarded-for", ip)
+                          end
+                  - name: envoy.filters.http.body_size_limit
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.body_size_limit.v3.BodySizeLimit
+                      max_request_bytes: 104857600
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+    - name: api
+      type: STRICT_DNS
+      connect_timeout: 5s
+      lb_policy: ROUND_ROBIN
+      load_assignment:
+        cluster_name: api
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: api, port_value: 8080}
+admin:
+  address:
+    socket_address: {address: 127.0.0.1, port_value: 9901}

@@ -45,6 +45,11 @@ images:
   # the image is published and pinned (Dockerfile.screenshot-worker).
   - name: ghcr.io/onixus/shapoclyack-screenshot-worker
     newName: registry.internal.example/shapoclyack/shapoclyack-screenshot-worker
+  # Not in base. Rewrites the name if an overlay mentions the gateway image
+  # (profile B / profile A). The profile A example does not pull this image:
+  # the customer runs their own Envoy Gateway controller.
+  - name: ghcr.io/onixus/shapoclyack-gateway
+    newName: registry.internal.example/shapoclyack/shapoclyack-gateway
   - name: postgres
     newName: registry.internal.example/library/postgres
   - name: nats

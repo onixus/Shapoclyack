@@ -1,5 +1,9 @@
 # ingress.example.yaml with sensor client certificates verified at the edge (#309).
 #
+# Path without upstream security-release support. Kept so an installation that
+# already applies it is not rewritten in silence. New clusters use
+# envoy-gateway-agent-mtls.example.yaml.
+#
 # ingress-nginx terminates TLS, so it is the one that sees a sensor's client
 # certificate. With these annotations it asks every client for one signed by
 # the sensor CA (agent-mtls-cert-manager.example.yaml), verifies it, and

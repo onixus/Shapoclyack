@@ -2367,7 +2367,33 @@ this is how to get a fleet onto them without stopping it.
 
 **Where TLS ends decides the wiring.**
 
-- *Behind ingress-nginx* (every shipped Kubernetes layout): the ingress
+- *Profile A — the customer installs Envoy Gateway.* We do not install the
+  controller, and we do not name a verified Envoy Gateway release line until a
+  cluster run has written it. The example is
+  `k8s/shapoclyack/examples/envoy-gateway-agent-mtls.example.yaml`: optional
+  client certificates, the verified PEM in `x-forwarded-client-cert`, incoming
+  `ssl-client-*` stripped. That header is the second accepted dictionary,
+  beside `ssl-client-*`. Both on one request is a refusal, not a choice.
+  Identity comes from the certificate SAN, not from the header's `URI` field.
+  Set `OCTO_AGENT_MTLS_TRUSTED_PROXIES` to the door's addresses only — never
+  the cluster pod CIDR. *A hostNetwork door* connects from its nodes'
+  addresses, so those are what the list has to hold — and every hostNetwork
+  pod on those nodes connects from the same addresses: the scanner-executor
+  of `overlays/prod` (`hostNetwork: true`), node-exporter, the CNI's own
+  agents. Any of them can then forward a "verified" certificate, and no
+  NetworkPolicy tells them apart (Calico and Cilium let host traffic through
+  by default). Under `required` that makes the floor "whatever runs with host
+  networking on a door node"; prefer the API's own TLS listener
+  (`OCTO_API_TLS_CERT`, below) — the stronger path for
+  `OCTO_AGENT_MTLS_MODE=required` when the door nodes use hostNetwork — or a
+  door on the pod network, or at least keep the door nodes free of other
+  hostNetwork workloads (a dedicated node pool with a taint). NATS on 443 is
+  not migrated here; do not treat the example as covering it. ingress-nginx
+  is not the recommended production entrance and is not a supported
+  security-release path. The old examples stay; already-running installs are
+  not rewritten.
+- *Behind ingress-nginx* (legacy layouts, not the recommended production
+  entrance and not a supported security-release path): the ingress
   verifies the certificate and forwards it in `ssl-client-*` headers —
   `examples/ingress-agent-mtls.example.yaml`. Set
   `OCTO_AGENT_MTLS_TRUSTED_PROXIES` to the controller's addresses and nothing

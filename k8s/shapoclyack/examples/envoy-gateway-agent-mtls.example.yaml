@@ -1,0 +1,251 @@
+# Profile A: the same edge contract as ingress-agent-mtls.example.yaml, on
+# Gateway API plus Envoy Gateway extensions. The customer applies this file.
+# The customer installs Envoy Gateway. This file does not install the controller.
+#
+# This example has NOT been run on a live cluster in this change. Do not treat
+# any Envoy Gateway release line as verified here. The line is recorded in the
+# runbook only after INT-6 is run. Naming a line before that run is forbidden
+# (INT-8).
+#
+# Backend is the existing Service shapoclyack-api port 8080. Do not create a
+# second API Service. The sensor CA Secret stays in namespace network-scan,
+# same name as ingress-agent-mtls.example.yaml: shapoclyack-sensor-client-ca,
+# key ca.crt. The CRL is a separate Secret shapoclyack-sensor-client-crl, key
+# ca.crl, same as the ingress-nginx docs. No new key name.
+#
+# No nginx.ingress.kubernetes.io annotations. No server-snippet. No
+# allow-snippet-annotations.
+#
+# NATS on 443 is not in this example. nats-443-ingress.example.yaml is the old
+# controller path, not migrated. Moving it is a separate piece of work.
+#
+# Client cert mode is optional (request, do not require). A browser without a
+# cert still opens the console. Which requests need a certificate is the API's
+# decision (OCTO_AGENT_MTLS_MODE), not the edge's. A presented certificate that
+# fails validation is still rejected by the handshake and never reaches the API.
+#
+# The verified PEM is written to x-forwarded-client-cert (replace, not append)
+# and incoming ssl-client-verify, ssl-client-cert, ssl-client-subject-dn are
+# removed so a client cannot forge an nginx verdict through a trusted peer.
+# /metrics, /livez and /readyz on the public listener return 404 and are not
+# routed to the API.
+#
+# Fields below are the documented Envoy Gateway extension API
+# (gateway.envoyproxy.io/v1alpha1), read from the project API, not from a
+# cluster run:
+#   ClientTrafficPolicy.spec.tls.clientValidation.optional
+#   ClientTrafficPolicy.spec.tls.clientValidation.caCertificateRefs  (key ca.crt)
+#   ClientTrafficPolicy.spec.tls.clientValidation.crl.refs           (key ca.crl)
+#   ClientTrafficPolicy.spec.headers.xForwardedClientCert.mode=SanitizeSet
+#     with certDetailsToAdd Cert, Subject, URI
+#   ClientTrafficPolicy.spec.headers.earlyRequestHeaders.remove
+#   ClientTrafficPolicy.spec.clientIPDetection.xForwardedFor.numTrustedHops=0
+#   HTTPRouteFilter.spec.directResponse
+# Gateway API HTTPRoute cannot return a static 404 without an extension, so the
+# operational paths use that verified HTTPRouteFilter, not a RequestRedirect.
+#
+# What this file does not pin, because it was not run (INT-6 / INT-8):
+#   - which Envoy Gateway release line accepts these fields together;
+#   - whether a missing CRL Secret is ignored or rejects the policy (the
+#     translator returns an error if a referenced CRL cannot be read — do not
+#     apply the ClientTrafficPolicy until shapoclyack-sensor-client-crl exists,
+#     or delete the crl block and accept API-only revocation, as the ingress
+#     example does without ca.crl);
+#   - that SanitizeSet emits exactly one Cert element and omits the header when
+#     no client certificate was presented.
+#
+# OCTO_AGENT_MTLS_TRUSTED_PROXIES and OCTO_TRUSTED_PROXIES must be the Envoy
+# data-plane pod addresses, not the cluster pod CIDR and not a hostNetwork
+# address that also runs other workloads. Set both lists to the same addresses
+# (INT-2). OCTO_AGENT_MTLS_CLIENT_CA stays mandatory when the trusted-proxy
+# list is non-empty; the API refuses to start without it.
+#
+# A hostNetwork data plane (common on bare metal) connects from its nodes'
+# addresses, so those are what the list has to hold — and every hostNetwork
+# pod on those nodes connects from the same addresses: the scanner-executor
+# of overlays/prod (hostNetwork: true), node-exporter, the CNI's own agents.
+# Any of them can then forward a "verified" certificate, and no NetworkPolicy
+# tells them apart (Calico and Cilium let host traffic through by default).
+# Under required that makes the floor "whatever runs with host networking on
+# an Envoy Gateway node"; prefer the API's own TLS listener or a data plane on
+# the pod network, or at least keep those nodes free of other hostNetwork
+# workloads (a dedicated node pool with a taint). Apply
+# networkpolicy-api-envoy-gateway.example.yaml with this example.
+#
+# gatewayClassName envoy-gateway is a placeholder. Point it at the class the
+# customer's controller actually serves. The listener Secret shapoclyack-api-tls
+# is the same server certificate the ingress example uses; this file does not
+# create it. A cross-namespace Secret reference needs a ReferenceGrant in
+# network-scan; the Secrets below are in the same namespace as the Gateway, so
+# none is included.
+#
+#   kubectl apply -f k8s/shapoclyack/examples/envoy-gateway-agent-mtls.example.yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: shapoclyack-envoy
+spec:
+  # Placeholder. The customer's installed controller must set
+  # status.supportedFeatures / accept this class. This object does not install
+  # that controller.
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: shapoclyack
+  namespace: network-scan
+  labels:
+    app.kubernetes.io/name: shapoclyack
+    app.kubernetes.io/component: gateway
+spec:
+  gatewayClassName: shapoclyack-envoy
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: shapoclyack.example.com
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            group: ""
+            name: shapoclyack-api-tls
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+# Optional client certificate (request, do not require), CRL, XFCC replace,
+# strip of incoming nginx client-cert headers. One policy for the whole
+# Gateway: every listener that terminates TLS for this host must carry it.
+# A second ClientTrafficPolicy on the same Gateway is rejected by the controller.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: shapoclyack-agent-mtls
+  namespace: network-scan
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: shapoclyack
+  tls:
+    clientValidation:
+      optional: true
+      caCertificateRefs:
+        - group: ""
+          kind: Secret
+          name: shapoclyack-sensor-client-ca
+      crl:
+        refs:
+          - group: ""
+            kind: Secret
+            name: shapoclyack-sensor-client-crl
+  # SanitizeSet replaces any client-supplied x-forwarded-client-cert. It does
+  # not append. Cert, Subject and URI are the details the API reads (INT-1).
+  # Hash and Chain are not requested. Documented always-on XFCC fields (Hash,
+  # By) may still appear; the API ignores them.
+  headers:
+    xForwardedClientCert:
+      mode: SanitizeSet
+      certDetailsToAdd:
+        - Cert
+        - Subject
+        - URI
+    earlyRequestHeaders:
+      remove:
+        - ssl-client-verify
+        - ssl-client-cert
+        - ssl-client-subject-dn
+  # Zero trusted hops in front of the data plane: a client-supplied
+  # X-Forwarded-For is not a trusted hop (INT-2). Do not set trustedCIDRs to
+  # the cluster pod CIDR.
+  clientIPDetection:
+    xForwardedFor:
+      numTrustedHops: 0
+---
+# Gateway API cannot answer these paths with a static 404. The verified
+# extension is HTTPRouteFilter directResponse, referenced from an HTTPRoute
+# that matches the paths. More specific PathPrefix rules win over `/` in
+# Gateway API, so these are not forwarded to shapoclyack-api. Kubelet probes
+# of the API pods do not pass through this listener.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: shapoclyack-public-404
+  namespace: network-scan
+spec:
+  directResponse:
+    contentType: text/plain
+    statusCode: 404
+    body:
+      type: Inline
+      inline: "not found\n"
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: shapoclyack-public-deny
+  namespace: network-scan
+  labels:
+    app.kubernetes.io/name: shapoclyack
+    app.kubernetes.io/component: gateway
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: shapoclyack
+      sectionName: https
+  hostnames:
+    - shapoclyack.example.com
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /metrics
+        - path:
+            type: Exact
+            value: /livez
+        - path:
+            type: Exact
+            value: /readyz
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: shapoclyack-public-404
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: shapoclyack-api
+  namespace: network-scan
+  labels:
+    app.kubernetes.io/name: shapoclyack
+    app.kubernetes.io/component: api
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: shapoclyack
+      sectionName: https
+  hostnames:
+    - shapoclyack.example.com
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - ssl-client-verify
+              - ssl-client-cert
+              - ssl-client-subject-dn
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: shapoclyack-api
+          port: 8080

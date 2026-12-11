@@ -372,7 +372,7 @@ falls back to an existing `scanner/state/octo_man.db` when the new
 - Env: `OCTO_AGENT_PROVISIONING_KEY` (preferred) or legacy `OCTO_AGENT_TOKEN` (`tenant_id=default`)
 - Examples: `networkpolicy-agent.example.yaml` (sensor egress; replace its placeholder target ranges), `networkpolicy-api-ingress.example.yaml`, `externalsecret.example.yaml`
 - TLS revocation (#515): `agent-crl-publisher.example.yaml` and `agent-crl-ingress-controller-patch.yaml` add signed CRL refresh and TLS session settings; use a CRL-capable API image and follow [the runbook](../docs/operations.md#tls-revocation-with-a-signed-crl-515).
-- Sensor client certificates (#309): `agent-mtls-cert-manager.example.yaml` (sensor CA + ClusterIssuer), `ingress-agent-mtls.example.yaml` (ingress-nginx `auth-tls-*`), `agent-mtls-api-patch.yaml` (API side), `agent-mtls-patch.yaml` (a certificate per sensor pod via the cert-manager CSI driver) — the rollout is in [docs/operations.md](../docs/operations.md#sensor-client-certificates)
+- Sensor client certificates (#309): `agent-mtls-cert-manager.example.yaml` (sensor CA + ClusterIssuer), `envoy-gateway-agent-mtls.example.yaml` (profile A — the certified entrance the customer installs; we do not install the Envoy Gateway controller, and no release line is named until a cluster run writes it), `ingress-agent-mtls.example.yaml` (legacy ingress-nginx `auth-tls-*`; not the recommended production entrance and not a supported security-release path), `agent-mtls-api-patch.yaml` (API side), `agent-mtls-patch.yaml` (a certificate per sensor pod via the cert-manager CSI driver) — the rollout is in [docs/operations.md](../docs/operations.md#sensor-client-certificates). The old examples stay. NATS on 443 is not migrated.
 
 ## Quick start (pull release images)
 
@@ -513,7 +513,16 @@ Secret and `.dev-tls/ca.crt`. Trust that CA in the browser; CLI health checks us
 already exposes this port, so no port-forward is needed on that path. See
 [the kind TLS guide](../docs/configuration.md#the-kind-stand).
 
-Or apply [`examples/ingress.example.yaml`](shapoclyack/examples/ingress.example.yaml).
+Kind and the API's own TLS listener stay as they are. The certified cluster
+entrance is profile A: the customer installs Envoy Gateway; we do not install
+the controller. Apply
+[`examples/envoy-gateway-agent-mtls.example.yaml`](shapoclyack/examples/envoy-gateway-agent-mtls.example.yaml).
+No Envoy Gateway release line is named here until a
+cluster run writes it. ingress-nginx is not the recommended production
+entrance and is not a supported security-release path; the old example stays
+for installs that already use it:
+[`examples/ingress.example.yaml`](shapoclyack/examples/ingress.example.yaml).
+NATS on 443 is not migrated.
 
 **Behind an Ingress, set `OCTO_TRUSTED_PROXIES`.** The login rate limiter (#157)
 keys on the client address, and without this variable that address is the

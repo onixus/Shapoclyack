@@ -2717,3 +2717,174 @@ def test_certificate_recovery_reads_only_live_same_agent_same_key(
             assert recovered.json()[field] == issued.json()[field]
     elif case == "revoked-locked":
         assert recovered.headers["X-Client-Cert-Error"] == "enrolment-locked"
+
+
+# --------------------------------------------------------------------------
+# XFCC (Envoy x-forwarded-client-cert). The nginx dictionary above is untouched.
+# --------------------------------------------------------------------------
+
+
+def _present(tmp_path: Path, ca: CA, headers: dict[str, str], peer: str = INGRESS_PEER[0]):  # type: ignore[no-untyped-def]
+    from api.core import client_cert
+
+    ca_path, _ = ca.write(tmp_path, "client-ca")
+    return client_cert.presented_certificate(
+        scope_state=None,
+        peer=peer,
+        headers=headers,
+        trusted_proxies=TRUSTED,
+        client_ca_path=str(ca_path),
+    )
+
+
+def _xfcc(
+    cert: Issued,
+    subject: str | None = None,
+    *,
+    uri: str | None = None,
+    include_subject: bool = True,
+) -> dict[str, str]:
+    """One Envoy XFCC element: quoted URL-encoded Cert, quoted Subject, optional URI."""
+    from api.core.client_cert import XFCC_HEADER
+
+    parts = [f'Cert="{quote(cert.pem, safe="")}"']
+    if include_subject:
+        dn = cert.cert.subject.rfc4514_string() if subject is None else subject
+        parts.append(f'Subject="{dn}"')
+    if uri is not None:
+        parts.append(f"URI={uri}")
+    return {XFCC_HEADER: ";".join(parts)}
+
+
+def test_an_xfcc_certificate_from_a_trusted_peer_is_the_proxy_source(tmp_path):
+    """Identity is the certificate SAN. The URI field of the header names nobody."""
+    ca = CA()
+    cert = ca.sensor("default", "sensor-a")
+    presentation = _present(
+        tmp_path,
+        ca,
+        _xfcc(cert, uri=spiffe("default", "sensor-b")),
+    )
+    assert presentation.note is None
+    assert presentation.cert is not None
+    assert presentation.cert.source == "proxy"
+    assert [item.agent_id for item in presentation.cert.identities] == ["sensor-a"]
+
+
+def test_nginx_and_xfcc_headers_together_are_a_conflict(tmp_path, caplog):
+    """Either dictionary alone would be believable. Both at once is neither."""
+    from api.core.client_cert import XFCC_HEADER
+
+    ca = CA()
+    cert = ca.sensor("default", "sensor-a")
+    caplog.set_level(logging.WARNING)
+    cases = (
+        {**_forwarded(cert), **_xfcc(cert)},
+        {"ssl-client-verify": "SUCCESS", **_xfcc(cert)},
+        {"ssl-client-subject-dn": cert.cert.subject.rfc4514_string(), **_xfcc(cert)},
+        {"ssl-client-cert": "", **_xfcc(cert)},
+    )
+    for headers in cases:
+        presentation = _present(tmp_path, ca, headers)
+        assert presentation.cert is None
+        assert presentation.note is not None
+        assert "conflict" in presentation.note
+        assert XFCC_HEADER in headers
+    assert "BEGIN CERTIFICATE" not in caplog.text
+    assert cert.pem.splitlines()[1] not in caplog.text
+
+
+def test_two_xfcc_cert_elements_are_refused(tmp_path):
+    ca = CA()
+    cert_a = ca.sensor("default", "sensor-a")
+    cert_b = ca.sensor("default", "sensor-b")
+    header = _xfcc(cert_a)["x-forwarded-client-cert"]
+    header += "," + _xfcc(cert_b)["x-forwarded-client-cert"]
+    presentation = _present(tmp_path, ca, {"x-forwarded-client-cert": header})
+    assert presentation.cert is None
+    assert presentation.note is not None
+    assert "more than one certificate" in presentation.note
+
+
+def test_an_xfcc_subject_without_cert_is_not_a_certificate(tmp_path):
+    """Empty, and a header whose only identity is Subject or URI, presented nothing."""
+    ca = CA()
+    uri = spiffe("default", "sensor-a")
+    for raw in (
+        "",
+        f'Subject="CN=edge";URI={uri}',
+        f"Hash=abc;URI={uri}",
+    ):
+        presentation = _present(tmp_path, ca, {"x-forwarded-client-cert": raw})
+        assert presentation.cert is None
+        assert presentation.note is None
+
+
+def test_an_xfcc_pem_that_disagrees_with_its_subject_is_refused(tmp_path, caplog):
+    ca = CA()
+    cert_a = ca.sensor("default", "sensor-a")
+    cert_b = ca.sensor("default", "sensor-b")
+    caplog.set_level(logging.WARNING)
+    presentation = _present(
+        tmp_path,
+        ca,
+        _xfcc(cert_a, subject=cert_b.cert.subject.rfc4514_string()),
+    )
+    assert presentation.cert is None
+    assert presentation.note is not None
+    assert "does not match its Subject" in presentation.note
+    assert "BEGIN CERTIFICATE" not in caplog.text
+    assert cert_a.pem.splitlines()[1] not in caplog.text
+
+
+def test_an_xfcc_certificate_from_another_ca_is_not_believed(tmp_path):
+    ca, rogue = CA(), CA("Somebody Else's CA")
+    cert = rogue.sensor("default", "sensor-a")
+    presentation = _present(tmp_path, ca, _xfcc(cert))
+    assert presentation.cert is None
+    assert presentation.note is not None
+    assert "not issued by the configured client CA" in presentation.note
+
+
+def test_xfcc_from_an_untrusted_peer_is_ignored(tmp_path):
+    ca = CA()
+    presentation = _present(
+        tmp_path,
+        ca,
+        _xfcc(ca.sensor("default", "sensor-a")),
+        peer=OUTSIDE_PEER[0],
+    )
+    assert presentation.cert is None
+    assert presentation.note is not None
+    assert "OCTO_AGENT_MTLS_TRUSTED_PROXIES" in presentation.note
+
+
+@pytest.mark.parametrize("case", sorted(NGINX_SUBJECTS))
+def test_envoy_rfc2253_subject_in_xfcc_matches_the_certificate(case, tmp_path):
+    """Envoy writes Subject with X509_NAME_print_ex(..., XN_FLAG_RFC2253), the
+    same flag as nginx ``$ssl_client_s_dn``. These strings were captured from
+    OpenSSL 3 under that flag. A mismatch refuses; the check is not skipped.
+    """
+    ca = CA()
+    rdns, envoy_dn = NGINX_SUBJECTS[case]
+    cert = ca.sensor("default", "sensor-a", subject=_name(*rdns))
+    accepted = _present(tmp_path, ca, _xfcc(cert, subject=envoy_dn, uri=spiffe("default", "other")))
+    assert accepted.note is None, case
+    assert accepted.cert is not None
+    assert accepted.cert.source == "proxy"
+    assert [item.agent_id for item in accepted.cert.identities] == ["sensor-a"]
+
+    refused = _present(tmp_path, ca, _xfcc(cert, subject=envoy_dn + ",CN=other"))
+    assert refused.cert is None
+    assert refused.note is not None
+    assert "does not match" in refused.note
+
+
+def test_an_oversized_xfcc_header_is_refused(tmp_path):
+    from api.core import client_cert
+
+    ca = CA()
+    raw = "x" * (client_cert.MAX_FORWARDED_CERT_BYTES + 1)
+    presentation = _present(tmp_path, ca, {client_cert.XFCC_HEADER: raw})
+    assert presentation.cert is None
+    assert presentation.note == "the forwarded client certificate is too large"

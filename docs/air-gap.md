@@ -54,6 +54,14 @@ skopeo copy --all --preserve-digests \
   docker://postgres:16-alpine@sha256:<digest from the manifests> \
   docker://$REG/library/postgres:16-alpine
 skopeo inspect --format '{{.Digest}}' docker://$REG/library/postgres:16-alpine   # must match
+# Boxed door. The digest is the one in the installer after ONLY=gateway publish.
+# Until that release PR there is nothing to mirror; do not invent a digest.
+skopeo copy --all --preserve-digests \
+  docker://ghcr.io/onixus/shapoclyack-gateway:$TAG@sha256:<digest from the installer> \
+  docker://$REG/shapoclyack/shapoclyack-gateway:$TAG
+cosign copy \
+  ghcr.io/onixus/shapoclyack-gateway:$TAG@sha256:<digest from the installer> \
+  $REG/shapoclyack/shapoclyack-gateway:$TAG
 ```
 
 A signed release ([supply-chain.md](supply-chain.md#air-gapped-clusters)) is

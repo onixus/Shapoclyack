@@ -1,0 +1,63 @@
+# Shapoclyack door (FR-1, INT-5, NFR-2..NFR-8).
+# Does not inherit Dockerfile.allinone and does not copy stages from it.
+# No scanner catalog, Pulse, web-next, nuclei, naabu, dnsx, or the API app.
+#
+# Published by Jenkinsfile.publish with ONLY=gateway. The entry is outside
+# MATRIX, so a normal release does not build it and never tags it :latest.
+# Image: ghcr.io/onixus/shapoclyack-gateway:<release-tag>
+#
+# Envoy 1.40.2, published 2026-10-27, not a prerelease. Pin reason: current
+# stable upstream release with a published CVE process. The 1.40.2 notes are
+# a security fix (distroless ca-certificates, eMudhra intermediate CA), which
+# is the process NFR-3 requires. Not rebuilt from source. Not a floating tag.
+# Next bump is a new digest in this line, not a moving tag.
+# Digest verified 2026-12-11 against the local Docker daemon, not invented:
+#   docker buildx imagetools inspect envoyproxy/envoy:v1.40.2
+#   Digest: sha256:8de97e654644827d62afdbf7e1d3dc9fee01a8690d410dd1c63a30dc6b6cecbb
+#   docker pull envoyproxy/envoy:v1.40.2 printed the same index digest.
+#   GitHub release v1.40.2 (prerelease=false) is the tag that resolves to it.
+# Multi-arch index: linux/amd64 + linux/arm64, same platforms as Jenkinsfile.publish.
+FROM envoyproxy/envoy:v1.40.2@sha256:8de97e654644827d62afdbf7e1d3dc9fee01a8690d410dd1c63a30dc6b6cecbb
+
+LABEL org.opencontainers.image.source="https://github.com/onixus/Shapoclyack" \
+      org.opencontainers.image.title="shapoclyack-gateway" \
+      org.opencontainers.image.description="Standalone Envoy door; not scanner, API, or all-in-one"
+
+# NFR-7: container limit is 256Mi / 1 CPU. The installer sets it. Raising it
+# for an idle console and one sensor is a config defect, not a pin change.
+#
+# NFR-2: upstream ships user envoy (uid 101, gid 101) and drops to it from
+# /docker-entrypoint.sh unless ENVOY_UID=0. This image sets USER envoy and the
+# entrypoint refuses uid 0, so the process is not silently root. It does not
+# need NET_RAW or NET_ADMIN.
+# Binding 80/443 as uid 101 needs either CAP_NET_BIND_SERVICE or the container
+# sysctl net.ipv4.ip_unprivileged_port_start=0. Prefer the sysctl so cap_drop
+# can stay ALL. See deploy/gateway/compose.snippet.yml.
+#
+# Read-only root is preferred. The entrypoint renders config to /tmp/envoy.yaml,
+# so a read-only root needs a writable tmpfs on /tmp. Certificates are volumes,
+# not layers:
+#   /etc/shapoclyack/tls/tls.crt and tls.key
+#   /etc/shapoclyack/client-ca/ca.crt (optional; selects envoy-mtls.yaml)
+#   /etc/shapoclyack/client-ca/ca.crl (optional; watched, not required)
+
+COPY deploy/gateway/envoy-http.yaml deploy/gateway/envoy-mtls.yaml /etc/shapoclyack/gateway/
+COPY deploy/gateway/entrypoint.sh /usr/local/bin/shapoclyack-gateway-entrypoint
+# Drop the upstream sample config so a command override cannot start it.
+RUN chmod 0555 /usr/local/bin/shapoclyack-gateway-entrypoint \
+    && chmod 0444 /etc/shapoclyack/gateway/envoy-http.yaml /etc/shapoclyack/gateway/envoy-mtls.yaml \
+    && rm -f /etc/envoy/envoy.yaml
+
+USER envoy
+
+EXPOSE 80 443
+
+# Admin /ready from inside the container only. The upstream image has no curl.
+# This does not publish 9901.
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
+  CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9901 && printf 'GET /ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200' <&3"]
+
+# Clears the upstream CMD (envoy -c /etc/envoy/envoy.yaml). The entrypoint
+# always execs Envoy with the rendered config.
+ENTRYPOINT ["/usr/local/bin/shapoclyack-gateway-entrypoint"]
+CMD []

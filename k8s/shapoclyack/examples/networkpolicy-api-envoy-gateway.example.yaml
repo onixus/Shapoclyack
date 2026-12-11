@@ -1,0 +1,86 @@
+# Ingress to the API when the door is Envoy Gateway (profile A), not
+# ingress-nginx. networkpolicy-api-ingress.example.yaml is unchanged; this is
+# the sibling. Three sources may open 8080:
+#   - the in-cluster sensor (the scanner-executor in network-scan-executor);
+#   - the Envoy Gateway data-plane pods, which carry everything from outside
+#     the cluster: the console's users, sensors in other clusters, and Agents
+#     (Lariska) — those pods only, not every pod in the controller namespace:
+#     with sensor client certificates behind the Gateway the API believes
+#     x-forwarded-client-cert from them (envoy-gateway-agent-mtls.example.yaml);
+#   - Prometheus, for /metrics (servicemonitor.example.yaml).
+# All other traffic to the API pods is dropped.
+#
+# An example and not part of base. The namespace and labels below are
+# placeholders the customer fills with their Envoy Gateway data-plane labels.
+# `envoy-gateway-system` and `app.kubernetes.io/component: proxy` are a common
+# chart layout, not a contract of this repository: read the labels off the
+# data-plane pods the customer's controller actually creates and put those
+# here. A wrong name fails loudly (the console stops answering through the
+# Gateway), unlike a mistake in an egress policy.
+#
+# An Envoy Gateway data plane on hostNetwork, which is common on bare metal,
+# connects from node addresses. No namespaceSelector matches those, so use an
+# ipBlock for the node CIDR instead of its rule below. That admits every
+# hostNetwork pod on those nodes as well (the overlays/prod scanner-executor,
+# node-exporter): with sensor client certificates behind such a data plane they
+# are as trusted as the proxy, and this policy cannot narrow it — see
+# docs/operations.md § Sensor client certificates before using `required`.
+# OCTO_AGENT_MTLS_TRUSTED_PROXIES must be those data-plane pod addresses, not
+# the cluster pod CIDR and not a hostNetwork address that also runs other
+# workloads.
+#
+# Kubelet probes (/livez, /readyz) also come from the node and match no rule
+# here. Calico and Cilium let host traffic through by default;
+# base/networkpolicy-datastores.yaml explains what to check if the API goes
+# NotReady right after this is applied.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: shapoclyack-api-ingress
+  namespace: network-scan
+  labels:
+    app.kubernetes.io/name: shapoclyack
+    app.kubernetes.io/component: api
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: shapoclyack
+      app.kubernetes.io/component: api
+  policyTypes:
+    - Ingress
+  ingress:
+    # The scanner-executor. Both selectors are in one peer, so a pod has to
+    # match both: a pod in that namespace that is not the executor is refused.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: network-scan-executor
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: shapoclyack
+              app.kubernetes.io/component: scanner-executor
+      ports:
+        - protocol: TCP
+          port: 8080
+    # Envoy Gateway data-plane pods. Placeholder namespace and labels: replace
+    # both with the labels on the customer's proxy pods. Do not leave the
+    # ingress-nginx selectors here.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              app.kubernetes.io/component: proxy
+      ports:
+        - protocol: TCP
+          port: 8080
+    # Prometheus. Drop this rule if nothing scrapes the API.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8080

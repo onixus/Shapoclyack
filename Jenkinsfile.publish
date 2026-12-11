@@ -92,6 +92,15 @@ def SCREENSHOT_WORKER = [
   latest: false,
 ]
 
+// Same contract as SCREENSHOT_WORKER. A normal release does not build the
+// door; ONLY=gateway does. Never :latest. No CVE exception for Envoy.
+def GATEWAY = [
+  name: 'gateway',
+  dockerfile: 'Dockerfile.gateway',
+  image: 'ghcr.io/onixus/shapoclyack-gateway',
+  latest: false,
+]
+
 pipeline {
   agent any
 
@@ -114,7 +123,7 @@ pipeline {
     string(
       name: 'ONLY',
       defaultValue: '',
-      description: 'Собрать только эти образы, через запятую (scanner, api, aio, screenshot-worker). Пусто — scanner, api и aio. screenshot-worker в пустой список не входит и никогда не получает :latest.'
+      description: 'Собрать только эти образы, через запятую (scanner, api, aio, screenshot-worker, gateway). Пусто — scanner, api и aio. screenshot-worker и gateway в пустой список не входят и никогда не получают :latest.'
     )
   }
 
@@ -295,7 +304,7 @@ pipeline {
           }
           def version = params.TAG.replaceFirst(/^v/, '')
           def only = params.ONLY?.trim() ? params.ONLY.split(',').collect { it.trim() } : null
-          def catalog = MATRIX + [SCREENSHOT_WORKER]
+          def catalog = MATRIX + [SCREENSHOT_WORKER, GATEWAY]
           def selected
           if (!only) {
             selected = MATRIX
@@ -321,8 +330,8 @@ pipeline {
 
           for (m in selected) {
             def tags = ["${m.image}:${version}"]
-            // screenshot-worker sets latest: false. The other images keep the
-            // release contract: a stable tag also moves :latest.
+            // screenshot-worker and gateway set latest: false. The MATRIX images
+            // keep the release contract: a stable tag also moves :latest.
             if (env.IS_PRERELEASE != 'true' && m.latest != false) {
               tags << "${m.image}:latest"
             }
