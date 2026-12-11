@@ -10,8 +10,8 @@ Stable release cut from `main` at `0132a9ce` (after PR #705). It succeeds
 `shapoclyack-0.51-1129`. No new database migration: the head stays
 `0108_product_licenses`. Pulse moves from signed `v1.6.0` to signed
 `v1.6.1`. Plain-language notes:
-[docs/releases/0.52-1209.md](docs/releases/0.52-1209.md). Image digest pins stay
-on `0.51-1129` until `shapoclyack-publish` records this tag's indexes.
+[docs/releases/0.52-1209.md](docs/releases/0.52-1209.md). Image digest pins
+are the published `0.52-1209` indexes.
 
 ### Security
 

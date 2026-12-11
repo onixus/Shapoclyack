@@ -66,7 +66,7 @@ spec:
       # migration fails the pod with a cause instead of hanging at Init:0/1.
       initContainers:
         - name: migrate
-          image: ghcr.io/onixus/shapoclyack-api:shapoclyack-0.51-1129@sha256:b95ea8452c615540ccaf70205a63a82c208ffe0d349fb96323058dc8be2958ef
+          image: ghcr.io/onixus/shapoclyack-api:shapoclyack-0.52-1209@sha256:bd5d9d098c5335b75d53fa0d282339eb0feae8050a4b74f6fcaf62676fe82227
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "api.db.migrate"]
           env:
@@ -94,7 +94,7 @@ spec:
           # attack surface in the one pod holding every credential. The
           # migration above runs from the same image, so the two cannot
           # disagree on the schema; base/local-scan puts the all-in-one back.
-          image: ghcr.io/onixus/shapoclyack-api:shapoclyack-0.51-1129@sha256:b95ea8452c615540ccaf70205a63a82c208ffe0d349fb96323058dc8be2958ef
+          image: ghcr.io/onixus/shapoclyack-api:shapoclyack-0.52-1209@sha256:bd5d9d098c5335b75d53fa0d282339eb0feae8050a4b74f6fcaf62676fe82227
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

@@ -1555,7 +1555,7 @@ DEPLOYMENT_KEY_PLACEHOLDER = "<PROVISIONING_KEY>"
 # re-pins it along with them, and with the AGENT_IMAGE default in
 # scripts/install-agent.sh; tests/test_agent_install_pins.py keeps the two
 # equal. An API from this tag hands out this sensor, not the release before it.
-SENSOR_IMAGE = "ghcr.io/onixus/shapoclyack-scanner:shapoclyack-0.51-1129@sha256:598137993de4eba49f46e7185f637ee99705842d371940c0b3c0e87349e109f1"
+SENSOR_IMAGE = "ghcr.io/onixus/shapoclyack-scanner:shapoclyack-0.52-1209@sha256:bd15003450bafd4dd38af4db08e49ee8550837d615a39fe7865b3b7d81b12da1"
 # The Kubernetes snippet's namespace, the example's, which it labels to admit
 # NET_RAW/NET_ADMIN; and the Secret its Deployment reads the key from.
 SENSOR_K8S_NAMESPACE = "network-scan-executor"

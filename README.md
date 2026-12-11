@@ -12,7 +12,7 @@ Findings stay attached to a persistent asset, not a transient IP. A closed ticke
 
 **[Install](#choose-an-installation)** · **[For CISO](#for-a-ciso)** · **[For engineers](#for-a-security-engineer)** · **[Wiki (RU)](docs/wiki/README.md)** · **[Docs](docs/README.md)** · **[Русская версия](README.ru.md)** · **[Changelog](CHANGELOG.md)** · **[Roadmap](ROADMAP.md)**
 
-> These pages describe `main` (`0132a9ce`, after PR #705). The release being prepared is [`shapoclyack-0.52-1209`](docs/releases/0.52-1209.md) (2026-12-09): Pulse moves to signed `v1.6.1` (a version-string and NOTICE bump over `v1.6.0`; findings must not move), database head `0108_product_licenses`, no new migrations since `0.51-1129`. Its images are not published yet. The latest published install remains [`shapoclyack-0.51-1129`](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129) with Pulse `v1.6.0`. Read the [release notes](docs/releases/0.52-1209.md) before treating this tree as that install.
+> The published install is [`shapoclyack-0.52-1209`](docs/releases/0.52-1209.md) (2026-12-09): signed Pulse `v1.6.1`, database head `0108_product_licenses`, no new migrations since `0.51-1129`. Pin `tag@sha256`. Read the [release notes](docs/releases/0.52-1209.md) before installing.
 
 ## Choose an installation
 
@@ -114,11 +114,11 @@ sudo ./scripts/neigh-table-limits.sh
 | `ghcr.io/onixus/shapoclyack-api` | API and Web UI |
 | `ghcr.io/onixus/shapoclyack-scanner` | Scanner and sensor runtime (`python -m agent`) |
 
-All three are published for `linux/amd64` and `linux/arm64`. This tree's images contain signed Pulse `v1.6.1` and no Nmap binaries or NSE data. The published `0.51-1129` images still contain `v1.6.0`. A profile that names the Nmap backend or `nmap_timing` is rejected at load. The last release with an `-nmap` image tag is `0.47-1009-rc1`. Details: [Migrating off Nmap](docs/nmap-migration.md).
+All three are published for `linux/amd64` and `linux/arm64`. The published `0.52-1209` images contain signed Pulse `v1.6.1` and no Nmap binaries or NSE data. A profile that names the Nmap backend or `nmap_timing` is rejected at load. The last release with an `-nmap` image tag is `0.47-1009-rc1`. Details: [Migrating off Nmap](docs/nmap-migration.md).
 
 `shapoclyack-screenshot-worker` is a fourth image, same tag, no `:latest`. It is **not** in the default install. Leave screenshots off until you enable the module and set `SCREENSHOT_WORKER_URL`. See the [release notes](docs/releases/0.52-1209.md).
 
-Index digests for `0.52-1209` are not recorded yet. Until `shapoclyack-publish` writes them, installer and manifest pins stay on [0.51-1129](docs/releases/0.51-1129.md). Pulse `v1.6.1` checksums are in `scripts/pulse-pinned.sha256`. Artifact checks: [release contract](docs/release-contract.md). Previous published release: [0.51-1129](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129) ([notes](docs/releases/0.51-1129.md)). History: [CHANGELOG](CHANGELOG.md).
+Install pins are `shapoclyack-0.52-1209` by index digest. See the [release notes](docs/releases/0.52-1209.md). Pulse `v1.6.1` checksums are in `scripts/pulse-pinned.sha256`. Artifact checks: [release contract](docs/release-contract.md). Previous published release: [0.51-1129](https://github.com/onixus/Shapoclyack/releases/tag/shapoclyack-0.51-1129) ([notes](docs/releases/0.51-1129.md)). History: [CHANGELOG](CHANGELOG.md).
 
 Two limits carried from 0.51, so they are not planned as facts:
 

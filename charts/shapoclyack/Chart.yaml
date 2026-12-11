@@ -4,8 +4,8 @@ description: Network scanning and vulnerability management platform (control pla
 type: application
 # Chart version: bump on any template or values change. appVersion mirrors the
 # image tag in values.yaml (images.api.tag).
-version: 0.1.2
-appVersion: "shapoclyack-0.51-1129"
+version: 0.1.3
+appVersion: "shapoclyack-0.52-1209"
 kubeVersion: ">=1.27.0-0"
 home: https://github.com/onixus/Shapoclyack
 sources:
